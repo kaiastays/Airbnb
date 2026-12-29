@@ -9,3 +9,15 @@ firebase.initializeApp({
   appId: "1:857589911303:web:309e24e2878e1e2bb0ffa2"
 });
 firebase.messaging();
+
+// Red number on the home-screen icon (iPhone/iPad home-screen app, Android Chrome)
+self.addEventListener('push', function (event) {
+  event.waitUntil(caches.open('kaia-badge').then(function (c) {
+    return c.match('n').then(function (r) { return r ? r.text() : '0'; }).then(function (t) {
+      var n = (Number(t) || 0) + 1;
+      return c.put('n', new Response(String(n))).then(function () {
+        if (self.navigator && self.navigator.setAppBadge) return self.navigator.setAppBadge(n).catch(function () {});
+      });
+    });
+  }).catch(function () {}));
+});

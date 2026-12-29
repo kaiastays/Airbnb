@@ -249,7 +249,7 @@
   var notifs=[]; try{ notifs=JSON.parse(localStorage.getItem('kaiaNotifs:'+token)||'[]'); }catch(e){}
   var bellOpen=false;
   function jobLabel(j){ var k=j.kind==='clean'?'Cleaning':j.kind==='sup'?'Guest check-in':j.kind==='design'?'Room design':(j.type||'Extra job'); return k+' \u00b7 '+String(j.property||'').split(' | ')[0]; }
-  function saveNotifs(){ try{ localStorage.setItem('kaiaNotifs:'+token,JSON.stringify(notifs)); var u=notifs.filter(function(n){return !n.read;}).length; if(navigator.setAppBadge){ u?navigator.setAppBadge(u):navigator.clearAppBadge(); } }catch(e){} }
+  function saveNotifs(){ try{ localStorage.setItem('kaiaNotifs:'+token,JSON.stringify(notifs)); var u=notifs.filter(function(n){return !n.read;}).length; if(navigator.setAppBadge){ (u?navigator.setAppBadge(u):navigator.clearAppBadge()).catch(function(){}); } if(window.caches) caches.open('kaia-badge').then(function(c){ return c.put('n',new Response(String(u))); }).catch(function(){}); }catch(e){} }
   function diffJobs(){
     var t=todayStr(), cur={};
     (data.jobs||[]).forEach(function(j){ if(j.date>=t) cur[j.id+'|'+j.kind]={d:j.date,l:jobLabel(j)}; });
