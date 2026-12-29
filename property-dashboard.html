@@ -1389,6 +1389,8 @@ body.role-ops .fin{display:none!important}
     var pendX=(issues||[]).filter(function(x){return x.type==='expense' && x.status==='pending';}); if(pendX.length) items.push({type:'expensein', tone:'amber', text:pendX.length+' expense'+(pendX.length>1?'s':'')+' from cleaners to approve'+(pendX.some(function(x){return x.exp&&x.exp.own;})?' (some need reimbursement)':'')});
     (issues||[]).filter(function(x){return x.status!=='resolved' && x.type!=='expense' && x.type!=='extrareq' && x.type!=='photo';}).forEach(function(x){ items.push({type:'issue', tone:'red', text:'Problem reported at '+propShort(x.propertyId)+(x.by?' by '+x.by:'')+': '+String(x.text||'').slice(0,90)}); });
     openSched().filter(function(x){return x.date<=today();}).forEach(function(x){ var t=MAINT_TASKS.find(function(m){return m.id===x.task;}); items.push({type:'maintenance', tone:'amber', text:'Maintenance '+(x.date<today()?'scheduled '+niceDay(x.date)+' not done yet':'scheduled today')+': '+propShort(x.pid)+' \u2014 '+(t?t.name.replace(/ \(.*\)$/,''):x.task)+(Number(x.staff)>=0&&cleaners[x.staff]?' ('+cleaners[x.staff]+')':'')}); });
+    if(L().start){ var lc=linenCounts(), ln=linenNeedSoon(3); LINEN_SIZES.forEach(function(z){ if(lc[z[0]].ready<ln[z[0]]) items.push({type:'linens',tone:'red',text:'Low clean '+z[1].toLowerCase()+' bedsheets: '+Math.max(0,lc[z[0]].ready)+' ready, '+ln[z[0]]+' needed in the next 3 days'}); });
+      var lateL=linenUsed().filter(function(u){return !u.ret && daysBetween(u.b.checkOut,today())>=2;}); if(lateL.length) items.push({type:'linens',tone:'amber',text:lateL.length+' dirty bedsheet set'+(lateL.length>1?'s':'')+' not yet returned for laundry ('+lateL.map(function(u){return (cleaners[u.who]||'?').split(' ')[0];}).filter(function(v,i,a){return a.indexOf(v)===i;}).join(', ')+')'}); }
     upcomingVacancies(14).forEach(function(p){
       items.push({type:'vacancy', tone:'amber', text:propShort(p.id)+' has no bookings in the next 14 days'});
     });
@@ -1485,6 +1487,7 @@ body.role-ops .fin{display:none!important}
   }
 
   var ICONS={
+    linens:'<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path d="M3 14h18M5 10V7a2 2 0 0 1 2-2h4v5M13 10V5h4a2 2 0 0 1 2 2v3"/>',
     units:'<rect x="3" y="8" width="7" height="12" rx="1"/><path d="M10 20V4h11v16"/><path d="M14 8h3M14 12h3M14 16h3M6 12h1M6 16h1"/>',
     today:'<path d="M3 11l9-7 9 7M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/>',
     bookings:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/>',
@@ -1514,6 +1517,7 @@ body.role-ops .fin{display:none!important}
     ['owner','Owner reports','Monthly report per owner, publish to the owner portal'],
     ['earnings','My earnings','Your management fees and margins'],
     ['expenses','Expenses','Bills, repairs, supplies per unit'],
+    ['linens','Bedsheets','Clean sets ready, at laundry, and returns from cleaners'],
     ['maintenance','Maintenance & problems','Schedules, plus problems reported by cleaners'],
     ['performance','Unit performance','Rank units by income, occupancy and nightly rate'],
     ['supplies','Supplies','Stockroom, supplies per unit, who took what'],
@@ -1524,7 +1528,7 @@ body.role-ops .fin{display:none!important}
     ['team','Team & access','Give an assistant her own login'],
     ['backup','Backup & account','Restore, export, sign out']
   ];
-  var MORE_GROUPS=[['Daily work',['haraya','calsync','maintenance','supplies']],['Money',['owner','earnings','expenses','pricing','performance','overview']],['Units & owners',['properties','unitinfo']],['Team & settings',['team','backup']]];
+  var MORE_GROUPS=[['Daily work',['haraya','calsync','maintenance','supplies','linens']],['Money',['owner','earnings','expenses','pricing','performance','overview']],['Units & owners',['properties','unitinfo']],['Team & settings',['team','backup']]];
   var moreQuery='';
   var OPS_HIDDEN={owner:1,earnings:1,expenses:1,performance:1,overview:1,properties:1,team:1,pricing:1};
   function allowedTab(id){ if(id==='team' && !isOwnerRole()) return false; return !(isOps() && OPS_HIDDEN[id]); }
@@ -1619,7 +1623,7 @@ body.role-ops .fin{display:none!important}
     var hiddenN=items.filter(function(it){return calSync.todoHidden[it.text];}).length;
     items=items.filter(function(it){return !calSync.todoHidden[it.text];});
     if(items.length||hiddenN){
-      var TAB_FOR={paycheck:'cleaning',extra:'cleaning',expensein:'expenses',booking:'bookings',calendar:'calsync',sheet:'calsync',pricing:'pricing',vacancy:'pricing',maintenance:'maintenance',cleaning:'cleaning',supplies:'supplies',issue:'maintenance'};
+      var TAB_FOR={linens:'linens',paycheck:'cleaning',extra:'cleaning',expensein:'expenses',booking:'bookings',calendar:'calsync',sheet:'calsync',pricing:'pricing',vacancy:'pricing',maintenance:'maintenance',cleaning:'cleaning',supplies:'supplies',issue:'maintenance'};
       var ab=el('details',{class:'alerts'},[el('summary',{},[items.length?'To do ('+items.length+') \u25be':'To do \u2014 all clear \u2713'])]); if(items.length && items.length<=8) ab.setAttribute('open','open');
       items.slice(0,40).forEach(function(it){ ab.appendChild(el('div',{class:'al',onclick:function(){ if(it.type==='paycheck'){ cleaningView='pay'; payrollWeekStart=saturdayOnOrBefore(today()); } goTab(TAB_FOR[it.type]||'overview');}},[el('span',{},[it.text.replace(/\s*\((Calendar sync|Pricing) tab\)/,'')]),el('span',{class:'go'},['Open \u203a']),el('button',{type:'button',class:'al-x',title:'Hide this',onclick:function(ev){ ev.stopPropagation(); calSync.todoHidden[it.text]=new Date().toISOString(); saveCalSync().then(render); }},['\u2715'])])); });
       if(hiddenN) ab.appendChild(el('div',{class:'al',style:'justify-content:flex-end;color:var(--ink-soft);font-size:12px',onclick:function(){ calSync.todoHidden={}; saveCalSync().then(render); }},[hiddenN+' hidden \u00b7 Show again']));
@@ -2515,7 +2519,7 @@ body.role-ops .fin{display:none!important}
     panel.appendChild(list);
     if(filtered.length>bkShow) panel.appendChild(el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:10px',onclick:function(){ bkShow+=60; render(); }},['Show more ('+(filtered.length-bkShow)+' left)']));
   }
-  var APP_VERSION='Dec 26 \u00b7 v21';
+  var APP_VERSION='Dec 29 \u00b7 v22';
   var bkView='recent', bkShow=40, quickOpenId=null, bkSort='latest';
   function toast(t){ var x=document.createElement('div'); x.textContent=t; x.style.cssText='font-family:Inter,system-ui,sans-serif;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1C1C1A;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;max-width:90vw;text-align:center'; document.body.appendChild(x); setTimeout(function(){x.remove();},2600); }
   function guestSummary(b){
@@ -5100,6 +5104,69 @@ body.role-ops .fin{display:none!important}
   // ================= (1)(6) Cleaner links, done marks and problem reports =================
   function randToken(){ var a='abcdefghjkmnpqrstuvwxyz23456789', t=''; for(var i=0;i<14;i++) t+=a[Math.floor(Math.random()*a.length)]; return t; }
   function cleanerLink(name){ var l=(staffPay.links||{})[name]; return l&&l.token ? location.href.replace(/[^\/]*$/,'')+'cleaner.html?t='+l.token : ''; }
+  // ================= Bedsheets / linens =================
+  function L(){ maintLog.linen=maintLog.linen||{start:'',log:[],returns:{},sizes:{},sets:{}}; var x=maintLog.linen; x.log=x.log||[]; x.returns=x.returns||{}; x.sizes=x.sizes||{}; x.sets=x.sets||{}; return x; }
+  var LINEN_SIZES=[['double','Double'],['queen','Queen']];
+  function linenSize(pid){ var s0=L().sizes[pid]; if(s0) return s0; var p=props.find(function(x){return x.id===pid;})||{}; return /casa\s*mira|midpoint|la\s*guardia/i.test((p.name||'')+' '+(p.shortcut||''))?'double':'queen'; }
+  function linenSets(pid){ var n=Number(L().sets[pid]); return n>0?n:1; }
+  function linenUsed(){ var x=L(); if(!x.start) return []; var t=today();
+    return bookings.filter(function(b){ return cleaningDone[b.id] && b.checkOut>=x.start && b.checkOut<=t; }).map(function(b){ var tk=buildCleaningTask(b,0); return {b:b,size:linenSize(b.propertyId),qty:linenSets(b.propertyId),who:tk.cleanerIndex,ret:x.returns[b.id]||null}; }); }
+  function linenCounts(){
+    var x=L(), c={}; LINEN_SIZES.forEach(function(z){ c[z[0]]={owned:0,back:0,used:0,returned:0}; });
+    x.log.forEach(function(e){ var k=c[e.size]; if(!k) return; if(e.type==='laundryIn') k.back+=Number(e.qty)||0; else k.owned+=Number(e.qty)||0; });
+    linenUsed().forEach(function(u){ var k=c[u.size]; if(!k) return; k.used+=u.qty; if(u.ret) k.returned+=u.qty; });
+    Object.keys(c).forEach(function(z){ var k=c[z]; k.ready=k.owned+k.back-k.used; k.waiting=k.used-k.returned; k.atLaundry=Math.max(0,k.returned-k.back); });
+    return c;
+  }
+  function linenNeedSoon(days){ var need={double:0,queen:0}; computeCleaningTasks(today(),days||3).forEach(function(tk){ if(tk.done) return; need[linenSize(tk.propertyId)]+=linenSets(tk.propertyId); }); return need; }
+  var linenForm='';
+  function renderLinens(panel){
+    var x=L();
+    panel.appendChild(el('div',{class:'section-title'},['\uD83D\uDECF Bedsheets & linens']));
+    if(!x.start){
+      var bx=el('div',{class:'hsec'},[el('h3',{},['Start counting']),el('div',{style:'font-size:13px;color:var(--ink-soft);margin-bottom:10px;line-height:1.5'},['Type how many clean bedsheet sets you have ready now. Every cleaning marked done uses one set for that unit (Double for Casa Mira, Midpoint and La Guardia, Queen for the rest), and the cleaner confirms when she has returned the dirty set for laundry.'])]);
+      var ins={}; LINEN_SIZES.forEach(function(z){ ins[z[0]]=el('input',{type:'number',min:'0',placeholder:'0',style:'width:90px'}); bx.appendChild(el('div',{class:'hrow'},[el('span',{},[z[1]+' sets ready now']),ins[z[0]]])); });
+      bx.appendChild(el('button',{type:'button',style:'margin-top:10px',onclick:function(){ x.start=today(); LINEN_SIZES.forEach(function(z){ var n=Number(ins[z[0]].value)||0; if(n) x.log.push({at:new Date().toISOString(),date:today(),size:z[0],type:'prepare',qty:n,note:'Starting count'}); }); save('maintLog',maintLog).then(render); }},['Start counting from today']));
+      panel.appendChild(bx); return;
+    }
+    var c=linenCounts(), need=linenNeedSoon(3);
+    var g=el('div',{class:'hkpis'});
+    LINEN_SIZES.forEach(function(z){ var k=c[z[0]], low=k.ready<need[z[0]];
+      g.appendChild(el('div',{class:'k',style:low?'border-color:var(--rust);background:#F7ECE9':''},[el('span',{},[z[1]+' \u2014 clean & ready']),el('b',{style:low?'color:var(--rust)':''},[String(k.ready)]),el('span',{style:'font-size:11.5px;color:var(--ink-soft)'},[need[z[0]]+' needed in the next 3 days'+(low?' \u2014 low!':'')])]));
+      g.appendChild(el('div',{class:'k'},[el('span',{},[z[1]+' \u2014 at laundry']),el('b',{},[String(k.atLaundry)]),el('span',{style:'font-size:11.5px;color:var(--ink-soft)'},[k.waiting+' still with cleaners'])]));
+    });
+    panel.appendChild(g);
+    // actions
+    var act=el('div',{class:'uacts'});
+    [['back','\u2795 Laundry came back clean'],['prepare','\u2795 Bought / prepared new sets'],['adjust','\u270e Correct the count']].forEach(function(a){ act.appendChild(el('button',{type:'button',class:'small'+(linenForm===a[0]?'':' ghost'),onclick:function(){ linenForm=linenForm===a[0]?'':a[0]; render(); }},[a[1]])); });
+    panel.appendChild(act);
+    if(linenForm){
+      var sz=el('select',{style:'width:auto'},LINEN_SIZES.map(function(z){return el('option',{value:z[0]},[z[1]]);})), q=el('input',{type:'number',placeholder:linenForm==='adjust'?'+ or \u2212':'How many sets',style:'width:130px'}), nt=el('input',{placeholder:'Note (optional)',style:'width:180px'});
+      panel.appendChild(el('div',{class:'ws-edit',style:'background:var(--accent-l);border-radius:10px;padding:10px;margin-bottom:12px'},[el('label',{},['Size',sz]),el('label',{},[linenForm==='adjust'?'Add (+) or remove (\u2212) sets':'Sets',q]),el('label',{},['Note',nt]),
+        el('button',{type:'button',class:'small',onclick:function(){ var n=Number(q.value)||0; if(!n){ q.focus(); return; } x.log.push({at:new Date().toISOString(),date:today(),size:sz.value,type:linenForm==='back'?'laundryIn':(linenForm==='adjust'?'adjust':'prepare'),qty:n,note:nt.value.trim()}); linenForm=''; save('maintLog',maintLog).then(render); }},['Save'])]));
+    }
+    // waiting for return
+    var used=linenUsed().filter(function(u){return !u.ret;}).sort(function(a,b){return b.b.checkOut.localeCompare(a.b.checkOut);});
+    var w=el('div',{class:'hsec'},[el('h3',{},['Dirty sets not yet returned for laundry ('+used.length+')'])]);
+    if(!used.length) w.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft)'},['All dirty bedsheets have been returned \u2713']));
+    used.slice(0,30).forEach(function(u){ var late=daysBetween(u.b.checkOut,today())>=2;
+      w.appendChild(el('div',{class:'hrow'},[el('span',{},[el('b',{style:'font-weight:500'},[propShort(u.b.propertyId)+' \u00b7 '+niceDay(u.b.checkOut)]),el('span',{class:'sub',style:late?'color:var(--rust)':''},[(cleaners[u.who]||'?')+' \u00b7 '+u.qty+' '+u.size+' set'+(u.qty>1?'s':'')+(late?' \u00b7 '+daysBetween(u.b.checkOut,today())+' days ago':'')])]),
+        el('button',{type:'button',class:'small ghost',onclick:function(){ x.returns[u.b.id]={at:new Date().toISOString(),by:'You'}; save('maintLog',maintLog).then(render); }},['Mark returned'])])); });
+    panel.appendChild(w);
+    // unit settings
+    var us=el('details',{class:'paydetails'},[el('summary',{},['Bedsheet size and sets per cleaning for each unit'])]);
+    props.forEach(function(p){ var s1=el('select',{style:'width:auto'},LINEN_SIZES.map(function(z){return el('option',{value:z[0]},[z[1]]);})); s1.value=linenSize(p.id);
+      var n1=el('input',{type:'number',min:'1',value:linenSets(p.id),style:'width:70px'});
+      function sv(){ x.sizes[p.id]=s1.value; x.sets[p.id]=Math.max(1,Number(n1.value)||1); save('maintLog',maintLog); }
+      s1.addEventListener('change',sv); n1.addEventListener('change',sv);
+      us.appendChild(el('div',{class:'hrow'},[el('span',{style:'flex:1'},[propShort(p.id)]),s1,el('span',{style:'font-size:12px;color:var(--ink-soft)'},['sets per cleaning']),n1])); });
+    panel.appendChild(us);
+    // history
+    var hs=el('details',{class:'paydetails'},[el('summary',{},['History (counts added and laundry returns)'])]);
+    x.log.slice().reverse().slice(0,40).forEach(function(e){ hs.appendChild(el('div',{class:'hrow'},[el('span',{},[niceDay(e.date)+' \u00b7 '+(e.type==='laundryIn'?'Laundry back':e.type==='adjust'?'Correction':'Added')+' \u00b7 '+e.size+(e.note?' \u00b7 '+e.note:'')]),el('span',{class:'mono'},[(e.qty>0?'+':'')+e.qty])])); });
+    hs.appendChild(el('div',{style:'font-size:12px;color:var(--ink-soft);margin-top:6px'},['Counting since '+niceDay(x.start)+'. ',el('a',{href:'#',onclick:function(ev){ ev.preventDefault(); if(!confirm('Start the bedsheet count again from zero?')) return; maintLog.linen={start:'',log:[],returns:{},sizes:x.sizes,sets:x.sets}; save('maintLog',maintLog).then(render); }},['Start over'])]));
+    panel.appendChild(hs);
+  }
   function cleanerPayload(idx){
     var name=cleaners[idx], t=today(), from=addDays(t,-7), to=addDays(t,21);
     var jobs=[];
@@ -5107,6 +5174,8 @@ body.role-ops .fin{display:none!important}
     computeSupervisionTasks(from,28).filter(function(x){return x.personIndex===idx;}).forEach(function(x){ jobs.push({g:guestDetails(bookings.find(function(b){return b.id===x.id;})),id:x.id,kind:'sup',date:x.date,property:propName(x.propertyId),pid:x.propertyId,guest:String(x.guest||'').split(' ')[0],pay:x.pay}); });
     bookings.filter(function(b){return b.checkIn>=from && b.checkIn<to;}).map(buildDesignTask).filter(function(x){return x && x.personIndex===idx;}).forEach(function(x){ jobs.push({g:guestDetails(bookings.find(function(b){return b.id===x.id;})),id:x.id,kind:'design',date:x.date,property:propName(x.propertyId),pid:x.propertyId,count:x.count,pay:x.pay}); });
     extraJobsBetween(from,to).filter(function(x){return Number(x.personIndex)===idx;}).forEach(function(x){ var gb=x.bookingId?bookings.find(function(b){return b.id===x.bookingId;}):null; jobs.push({id:x.id,kind:'extra',type:x.type,date:x.date,property:propName(x.propertyId),pid:x.propertyId,pay:Math.abs(Number(x.pay)||0),done:!!cleaningDone[x.id],note:hidePhones(x.note||'').slice(0,300),time:x.time||'',guest:gb?String(gb.guest||'').split(' ')[0]:''}); });
+    if(L().start){ jobs.forEach(function(j){ if(j.kind==='clean'){ j.linen={size:linenSize(j.pid),qty:linenSets(j.pid),ret:!!L().returns[j.id]}; } }); }
+    var linenPending=L().start?linenUsed().filter(function(u){return u.who===idx && !u.ret && u.b.checkOut>=addDays(t,-14);}).map(function(u){return {id:u.b.id,date:u.b.checkOut,property:propName(u.b.propertyId),size:u.size,qty:u.qty};}):[];
     jobs.sort(function(a,b){return a.date.localeCompare(b.date);});
     var cur=saturdayOnOrBefore(t), weeks=[];
     [cur,addDays(cur,-7)].forEach(function(w){
@@ -5132,7 +5201,7 @@ body.role-ops .fin{display:none!important}
     // 2) recorded tasks that are overdue (only if you allow automatic reminders)
     if((maintLog.cleanerMode||'auto')==='auto') mine.forEach(function(pid){ maintTasksFor(pid).forEach(function(t){ if(t.who!=='cleaner'||seenM[pid+'|'+t.id]) return; var st=maintStatus(pid,t); if(st.status==='Overdue') mdue.push({pid:pid,property:propName(pid),task:t.id,name:t.name,tip:t.tip,status:'Overdue',next:st.next||'',pay:maintRate(t.id).pay,freq:freqGroup(t)}); }); });
     mdue.sort(function(a,b){ return String(a.property).localeCompare(String(b.property)) || String(a.next).localeCompare(String(b.next)); });
-    return {name:name, updatedAt:new Date().toISOString(), jobs:jobs, weeks:weeks, year:yr, months:ym, maint:mdue.slice(0,40), maintAll:MAINT_TASKS.filter(function(t){return t.who==='cleaner';}).map(function(t){return {name:t.name,tip:t.tip,every:t.months?((maintenanceIntervals[t.months]||1)*30):maintInterval(t),farm:!!t.farm};}), unitInfo:(function(){ var o={}; mine.forEach(function(id){ var i=unitInfo(id); if(Object.keys(i).length) o[id]={name:propName(id),wifiName:i.wifiName||'',wifiPass:i.wifiPass||'',door:i.door||'',parking:i.parking||'',checkIn:i.checkIn||'',checkOut:i.checkOut||'',address:i.address||'',mapUrl:i.mapUrl||'',trash:i.trash||'',rules:i.rules||'',notes:i.cleanerNotes||'',contacts:(i.contacts||[]).slice(0,8)}; }); return o; })(), units:mine.map(function(id){return {id:id,name:propName(id)};}), allUnits:allUnits, stock:(stockroom||[]).map(function(x){return {name:x.name};}), vapidKey:(staffPay.push&&staffPay.push.connected&&staffPay.push.vapid)||''};
+    return {linenPending:linenPending, name:name, updatedAt:new Date().toISOString(), jobs:jobs, weeks:weeks, year:yr, months:ym, maint:mdue.slice(0,40), maintAll:MAINT_TASKS.filter(function(t){return t.who==='cleaner';}).map(function(t){return {name:t.name,tip:t.tip,every:t.months?((maintenanceIntervals[t.months]||1)*30):maintInterval(t),farm:!!t.farm};}), unitInfo:(function(){ var o={}; mine.forEach(function(id){ var i=unitInfo(id); if(Object.keys(i).length) o[id]={name:propName(id),wifiName:i.wifiName||'',wifiPass:i.wifiPass||'',door:i.door||'',parking:i.parking||'',checkIn:i.checkIn||'',checkOut:i.checkOut||'',address:i.address||'',mapUrl:i.mapUrl||'',trash:i.trash||'',rules:i.rules||'',notes:i.cleanerNotes||'',contacts:(i.contacts||[]).slice(0,8)}; }); return o; })(), units:mine.map(function(id){return {id:id,name:propName(id)};}), allUnits:allUnits, stock:(stockroom||[]).map(function(x){return {name:x.name};}), vapidKey:(staffPay.push&&staffPay.push.connected&&staffPay.push.vapid)||''};
   }
   var cleanerPushTimer=null, portalStatus={};
   function publishCleanerPortals(only){
@@ -5162,6 +5231,7 @@ body.role-ops .fin{display:none!important}
           var r=d.data()||{};
           if(r.kind==='done' && r.bookingId && r.checklist && (r.checklist.missed||[]).length){ issues.push({id:uid(),type:'issue',propertyId:r.propertyId||'',text:'Checklist '+r.checklist.done+'/'+r.checklist.total+' \u2014 not ticked: '+r.checklist.missed.slice(0,12).join(', '),by:x.name,at:r.at||new Date().toISOString(),status:'open',token:x.token,reportId:d.id,hasPhoto:false}); }
           if(r.kind==='done' && r.bookingId){ cleaningDone[r.bookingId]=true; changed++; (function(){ var xj=(extraJobs||[]).find(function(y){return y.id===r.bookingId;}); if(xj && /grease/i.test(xj.type+' '+(xj.note||''))) markMaint(xj.propertyId,'grease',String(r.at||new Date().toISOString()).slice(0,10),x.name,'',null); })(); if(r.hasPhoto){ issues.push({id:uid(),type:'photo',propertyId:r.propertyId||'',text:'Cleaning photo',by:x.name,at:r.at||new Date().toISOString(),status:'resolved',token:x.token,reportId:d.id,hasPhoto:true,bookingId:r.bookingId}); } }
+          else if(r.kind==='issue' && r.linenReturn && r.bookingId){ L().returns[r.bookingId]={at:r.at||new Date().toISOString(),by:x.name}; changed++; }
           else if(r.kind==='issue' && r.extraReq){ var xq=r.extraReq||{}; issues.push({id:uid(),type:'extrareq',status:'pending',propertyId:r.propertyId||'',text:String(xq.what||r.text||'').slice(0,200),by:x.name,at:r.at||new Date().toISOString(),token:x.token,reportId:d.id,req:{id:String(xq.id||''),type:String(xq.type||'Other'),date:String(xq.date||String(r.at||'').slice(0,10)),amount:Math.abs(Number(xq.amount)||0)}}); changed++; }
           else if(r.kind==='issue' && r.photoStage){ issues.push({id:uid(),type:'photo',stage:r.photoStage==='after'?'after':'before',propertyId:r.propertyId||'',text:String(r.text||'').slice(0,160),by:x.name,at:r.at||new Date().toISOString(),status:'resolved',token:x.token,reportId:d.id,hasPhoto:!!r.hasPhoto,bookingId:r.bookingId||'',maintTask:r.maintTask||''}); changed++; }
           else if(r.kind==='supply' && r.propertyId && Array.isArray(r.items)){ applySupplyMove({by:x.name, propertyId:r.propertyId, items:r.items, at:r.at, note:r.note||''}); changed++; }
@@ -9049,6 +9119,7 @@ body.role-ops .fin{display:none!important}
     if(activeTab==='today')renderToday(panel);
     else if(activeTab==='more')renderMore(panel);
     else if(activeTab==='units')renderUnits(panel);
+    else if(activeTab==='linens')renderLinens(panel);
     else if(activeTab==='overview')renderOverview(panel);
     else if(activeTab==='performance')renderPerformance(panel);
     else if(activeTab==='supplies')renderSupplies(panel);

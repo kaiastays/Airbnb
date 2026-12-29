@@ -406,6 +406,23 @@
     });
     return c;
   }
+  var linenSent={}; try{ linenSent=JSON.parse(localStorage.getItem('kaiaLinen:'+token)||'{}'); }catch(e){}
+  function linenCard(){
+    var list=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];});
+    if(!list.length) return null;
+    var c=el('div',{class:'card',style:'margin-top:12px;border-color:#9DB5D6;background:#EEF3FA'});
+    c.appendChild(el('div',{style:'font-weight:600;font-size:15px;margin-bottom:2px'},['\uD83D\uDECF Bedsheets to return for laundry ('+list.length+')']));
+    c.appendChild(el('div',{class:'note',style:'margin-bottom:6px'},['Tap when you have brought the dirty set to the laundry.']));
+    list.forEach(function(x){
+      var b=el('button',{type:'button',class:'small',style:'flex:none'},['\u2713 Returned']);
+      var row=el('div',{class:'row',style:'align-items:center'},[el('span',{style:'flex:1;min-width:0'},[el('b',{style:'font-weight:500'},[String(x.property).split(' | ')[0]]),el('span',{class:'note',style:'display:block'},[nice(x.date,{weekday:'short',month:'short',day:'numeric'})+' \u00b7 '+x.qty+' '+(x.size==='double'?'double':'queen')+' set'+(x.qty>1?'s':'')])]),b]);
+      b.addEventListener('click',function(){ b.disabled=true; b.textContent='\u2026';
+        sendReport({kind:'issue',linenReturn:true,bookingId:x.id,propertyId:'',text:'Bedsheets returned for laundry'}).then(function(){ linenSent[x.id]=todayStr(); try{ localStorage.setItem('kaiaLinen:'+token,JSON.stringify(linenSent)); }catch(e){} row.remove(); toast('Thank you! Recorded.'); })
+        .catch(function(){ b.disabled=false; b.textContent='\u2713 Returned'; toast('Could not send \u2014 check your internet.'); }); });
+      c.appendChild(row);
+    });
+    return c;
+  }
   var jobDay='';
   function renderJobs(){
     var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ app.appendChild(nc); nc=null; }
@@ -426,6 +443,7 @@
       hero.appendChild(el('div',{class:'hero-sub'},[nx?'Next job: '+nice(nx.date,{weekday:'long',month:'short',day:'numeric'})+' \u00b7 '+String(nx.property).split(' | ')[0]:'Nothing scheduled yet. Enjoy your rest!']));
     }
     app.appendChild(hero);
+    var lc0=linenCard(); if(lc0) app.appendChild(lc0);
     if(grp.missed.length) app.appendChild(el('button',{type:'button',class:'missed',onclick:function(){ jobDay='missed'; render(); }},['\u26a0\ufe0f '+grp.missed.length+' past job'+(grp.missed.length>1?'s':'')+' not marked done \u2014 tap to finish']));
     // day tabs
     if(!jobDay || (jobDay==='missed'&&!grp.missed.length)) jobDay='today';
@@ -550,6 +568,7 @@
     var TY=j.kind==='clean'?['\uD83E\uDDF9 Cleaning','t-clean']:j.kind==='sup'?['\uD83D\uDD11 Guest check-in'+(j.g&&j.g.eta?' \u00b7 '+fmtEta(j.g.eta):''),'t-sup']:j.kind==='design'?['\uD83C\uDF88 Room design'+(j.count>1?' \u00d7'+j.count:''),'t-des']:['\uD83D\uDEE0 '+(j.type||'Extra job')+(j.time?' \u00b7 '+fmtEta(j.time):''),'t-ext'];
     var c=el('div',{class:'card job '+TY[1]+(isDone?' done':'')},[
       el('div',{class:'tychip'},[TY[0]]),
+      (j.kind==='clean'&&j.linen)?el('div',{class:'note',style:'margin:-2px 0 6px'},['\uD83D\uDECF Uses '+j.linen.qty+' '+(j.linen.size==='double'?'double':'queen')+' bedsheet set'+(j.linen.qty>1?'s':'')]):null,
       el('div',{class:'top'},[el('div',{style:'display:flex;gap:10px;align-items:flex-start'},[o.n?el('span',{class:'ordn'},[String(o.n)]):null,el('div',{},[el('b',{},[String(j.property).split(' | ')[0]]),el('div',{class:'k'},[(j.kind==='extra'?'':kind)+(j.guest?(j.kind==='extra'?'':' \u00b7 ')+j.guest:'')]),(j.kind==='clean'&&!isDone&&o.n!==undefined&&!j.sameDay)?el('div',{class:'k',style:'color:var(--accent)'},[reasonFor(j)]):null])]),el('div',{class:'pay'},[peso(j.pay)])]),
       j.sameDay&&!isDone?el('span',{class:'badge sd'},['\u26a1 Next guest arrives the same day \u2014 clean first']):null,
       isDone?el('span',{class:'badge ok'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent to manager':'')]):null
