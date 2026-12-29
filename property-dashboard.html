@@ -5108,7 +5108,8 @@ body.role-ops .fin{display:none!important}
   function L(){ maintLog.linen=maintLog.linen||{start:'',log:[],returns:{},sizes:{},sets:{}}; var x=maintLog.linen; x.log=x.log||[]; x.returns=x.returns||{}; x.sizes=x.sizes||{}; x.sets=x.sets||{}; return x; }
   var LINEN_SIZES=[['double','Double'],['queen','Queen']];
   function linenSize(pid){ var s0=L().sizes[pid]; if(s0) return s0; var p=props.find(function(x){return x.id===pid;})||{}; var nm=(p.name||'')+' '+(p.shortcut||''); if(isHaraya(pid) || /haraya|apple\s*one/i.test(nm)) return 'none'; return /casa\s*mira|midpoint|la\s*guardia/i.test(nm)?'double':'queen'; }
-  function linenSets(pid){ var n=Number(L().sets[pid]); return n>0?n:1; }
+  var LINEN_SET_DEFAULTS=[[/solinea/i,2],[/median.*1109|1109/i,2],[/median.*1208|1208/i,1],[/baseline/i,2],[/grand/i,1],[/be\s*1735|1735/i,1],[/be\s*0?614|\b0?614\b/i,1],[/la\s*guardia|\blg\b/i,1],[/midpoint/i,1],[/one\s*pav/i,1]];
+  function linenSets(pid){ var n=Number(L().sets[pid]); if(n>0) return n; var p=props.find(function(x){return x.id===pid;})||{}, nm=(p.name||'')+' '+(p.shortcut||''); var d=LINEN_SET_DEFAULTS.find(function(r){return r[0].test(nm);}); return d?d[1]:1; }
   function linenUsed(){ var x=L(); if(!x.start) return []; var t=today();
     return bookings.filter(function(b){ return cleaningDone[b.id] && b.checkOut>=x.start && b.checkOut<=t && linenSize(b.propertyId)!=='none'; }).map(function(b){ var tk=buildCleaningTask(b,0); return {b:b,size:linenSize(b.propertyId),qty:linenSets(b.propertyId),who:tk.cleanerIndex,ret:x.returns[b.id]||null}; }); }
   function linenCounts(){
