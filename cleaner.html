@@ -150,6 +150,12 @@
   .mcard{margin-top:14px;border-color:#E3C78F;background:var(--amber-l)}
   .mcard .ck{border-top-color:rgba(0,0,0,.06)}
   .mck b{font-size:14.5px}
+  .bell{position:relative;background:#fff;border:1px solid var(--line);border-radius:50%;width:44px;height:44px;min-height:44px;padding:0;font-size:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+  .bell-n{position:absolute;top:-4px;right:-4px;background:#E0413A;color:#fff;font-size:11px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #fff}
+  .bellp{margin:6px 0 12px;padding:12px 14px}
+  .bn{display:flex;gap:10px;padding:10px 6px;border-top:1px solid var(--line2);font-size:14px;line-height:1.4;cursor:pointer;border-radius:8px}
+  .bn.unread{background:#EEF4F1;font-weight:500}
+  .bn-i{font-size:18px;flex:none}.bn-t{display:block;font-size:12px;color:var(--soft);font-weight:400;margin-top:2px}
 </style>
 </head>
 <body>
@@ -212,6 +218,7 @@
       if(!d.exists){ fail('This link is not active. Ask your manager for a new one.'); return; }
       data=d.data()||{};
       if(data.revoked){ fail('This link was replaced. Ask your manager for the new one.'); return; }
+      try{ diffJobs(); }catch(e){}
       // drop local "done" marks the manager has already received
       (data.jobs||[]).forEach(function(j){ if(j.done) delete doneLocal[j.id]; });
       try{ localStorage.setItem('kaiaCleanerDone:'+token, JSON.stringify(doneLocal)); }catch(e){}
@@ -238,6 +245,43 @@
       .catch(function(){ b.disabled=false; b.querySelector('.ph-t span').textContent=n?(n+' photo'+(n>1?'s':'')+' sent'):'Tap to take photo'; toast('Could not send \u2014 check your internet and try again.'); }); });
     return el('div',{},[b,file]);
   }
+  // ---- Facebook-style notification list (works even without phone notifications) ----
+  var notifs=[]; try{ notifs=JSON.parse(localStorage.getItem('kaiaNotifs:'+token)||'[]'); }catch(e){}
+  var bellOpen=false;
+  function jobLabel(j){ var k=j.kind==='clean'?'Cleaning':j.kind==='sup'?'Guest check-in':j.kind==='design'?'Room design':(j.type||'Extra job'); return k+' \u00b7 '+String(j.property||'').split(' | ')[0]; }
+  function saveNotifs(){ try{ localStorage.setItem('kaiaNotifs:'+token,JSON.stringify(notifs)); var u=notifs.filter(function(n){return !n.read;}).length; if(navigator.setAppBadge){ u?navigator.setAppBadge(u):navigator.clearAppBadge(); } }catch(e){} }
+  function diffJobs(){
+    var t=todayStr(), cur={};
+    (data.jobs||[]).forEach(function(j){ if(j.date>=t) cur[j.id+'|'+j.kind]={d:j.date,l:jobLabel(j)}; });
+    var prev=null; try{ prev=JSON.parse(localStorage.getItem('kaiaSeen:'+token)||'null'); }catch(e){}
+    if(prev){
+      var add=[];
+      Object.keys(cur).forEach(function(k){ var c=cur[k], p=prev[k];
+        if(!p) add.push({t:'new',txt:'New job: '+c.l+' \u2014 '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})});
+        else if(p.d!==c.d) add.push({t:'move',txt:'Date changed: '+c.l+' \u2014 now '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})+' (was '+nice(p.d,{month:'short',day:'numeric'})+')'}); });
+      Object.keys(prev).forEach(function(k){ var p=prev[k]; if(k!=='__pay' && !cur[k] && p && p.d>=t) add.push({t:'gone',txt:'Cancelled: '+p.l+' \u2014 '+nice(p.d,{weekday:'short',month:'short',day:'numeric'})}); });
+      var pay=data.weeks&&data.weeks[0]?data.weeks[0].total:0;
+      if(prev.__pay!==undefined && pay>prev.__pay) add.push({t:'pay',txt:'Your pay this week is now '+peso(pay)});
+      add.forEach(function(a){ a.at=new Date().toISOString(); a.read=false; notifs.unshift(a); });
+      notifs=notifs.slice(0,40);
+    }
+    cur.__pay=data.weeks&&data.weeks[0]?data.weeks[0].total:0;
+    try{ localStorage.setItem('kaiaSeen:'+token,JSON.stringify(cur)); }catch(e){}
+    saveNotifs();
+  }
+  function bellButton(){
+    var unread=notifs.filter(function(n){return !n.read;}).length;
+    return el('button',{type:'button',class:'bell',title:'Notifications',onclick:function(){ bellOpen=!bellOpen; if(!bellOpen){ notifs.forEach(function(n){n.read=true;}); saveNotifs(); } render(); }},['\uD83D\uDD14',unread?el('span',{class:'bell-n'},[unread>9?'9+':String(unread)]):null]);
+  }
+  function timeAgo(iso){ var m=Math.round((Date.now()-new Date(iso).getTime())/60000); if(m<1) return 'just now'; if(m<60) return m+' min ago'; var h=Math.round(m/60); if(h<24) return h+' hr'+(h>1?'s':'')+' ago'; var d=Math.round(h/24); return d+' day'+(d>1?'s':'')+' ago'; }
+  function bellPanel(){
+    var c=el('div',{class:'card bellp'});
+    c.appendChild(el('div',{style:'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'},[el('b',{style:'font-size:16px'},['Notifications']),el('a',{href:'#',style:'color:var(--accent);text-decoration:none;font-size:13px',onclick:function(ev){ ev.preventDefault(); notifs.forEach(function(n){n.read=true;}); bellOpen=false; saveNotifs(); render(); }},['Mark all as read'])]));
+    if(!notifs.length) c.appendChild(el('div',{class:'note'},['No updates yet. New jobs, date changes and cancellations will show here.']));
+    var IC={'new':'\uD83C\uDD95','move':'\uD83D\uDCC5','gone':'\u274C','pay':'\uD83D\uDCB0'};
+    notifs.slice(0,20).forEach(function(n){ c.appendChild(el('div',{class:'bn'+(n.read?'':' unread'),onclick:function(){ n.read=true; bellOpen=false; tab=n.t==='pay'?'pay':'jobs'; saveNotifs(); render(); window.scrollTo(0,0); }},[el('span',{class:'bn-i'},[IC[n.t]||'\u2022']),el('span',{style:'flex:1'},[n.txt,el('span',{class:'bn-t'},[timeAgo(n.at)])])])); });
+    return c;
+  }
   function sendReport(r){
     r.at=new Date().toISOString(); r.name=data.name||''; r.imported=false; r.hasPhoto=!!r.photo;
     if(!r.photo) delete r.photo;
@@ -247,10 +291,11 @@
   function render(){
     app.innerHTML='';
     var first=String(data.name||'').split(' ')[0];
-    app.appendChild(el('div',{class:'brand',style:'margin-bottom:8px'},[kaiaLogo(26,'#141414','Property Management')]));
+    app.appendChild(el('div',{class:'brand',style:'margin-bottom:8px;display:flex;justify-content:space-between;align-items:center'},[kaiaLogo(26,'#141414','Property Management'),bellButton()]));
     app.appendChild(el('h1',{},['Hi'+(first?' '+first:'')+'!']));
     app.appendChild(el('div',{class:'today-date'},[nice(todayStr(),{weekday:'long',month:'long',day:'numeric'})]));
     app.appendChild(el('div',{class:'sub'},[el('a',{href:'#',style:'float:right;color:var(--accent);text-decoration:none',onclick:function(ev){ ev.preventDefault(); getOnce(); toast('Refreshed'); }},['\u21bb Refresh']),'Updated '+(data.updatedAt?new Date(data.updatedAt).toLocaleString('en-PH',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'')]));
+    if(bellOpen) app.appendChild(bellPanel());
     if(tab==='supplies'){ tab='report'; repView='supplies'; }
     if(tab==='jobs') renderJobs(); else if(tab==='pay') renderPay(); else if(tab==='guide') renderGuide(); else renderReportHub();
     nav.innerHTML=''; nav.style.display='flex';
@@ -284,14 +329,14 @@
     if(!data.vapidKey) return null;
     if(notifOn && 'Notification' in window && Notification.permission==='granted'){ hookForeground(); return el('div',{class:'note',style:'margin:10px 0 0'},['\uD83D\uDD14 Job notifications are on']); }
     var c=el('div',{class:'card',style:'margin-top:14px;border-color:var(--accent);background:var(--accent-l)'});
-    c.appendChild(el('div',{style:'font-weight:600;margin-bottom:4px'},['\uD83D\uDD14 Get notified about your jobs']));
+    c.appendChild(el('div',{style:'font-weight:600;margin-bottom:4px;font-size:16px'},['\uD83D\uDD14 Get alerts like Messenger']));
     if(isIOS && !standalone){
       c.appendChild(el('div',{class:'note',style:'color:var(--ink)'},['On iPhone: tap the Share button ',el('b',{},['\u2191']),' at the bottom of Safari \u2192 ',el('b',{},['Add to Home Screen']),' \u2192 Add. Then open ',el('b',{},['KAIA Jobs']),' from your home screen and tap \u201cTurn on notifications\u201d there.']));
       return c;
     }
     if(!pushSupported()){ c.appendChild(el('div',{class:'note'},['This browser can\u2019t show notifications. Open this link in Chrome (Android) or add it to your Home Screen (iPhone).'])); return c; }
     if('Notification' in window && Notification.permission==='denied'){ c.appendChild(el('div',{class:'note',style:'color:var(--rust)'},['Notifications are blocked for this page. Allow them in your phone\u2019s Settings (for Chrome or KAIA Jobs), then reload.'])); return c; }
-    c.appendChild(el('div',{class:'note',style:'color:var(--ink);margin-bottom:10px'},['You\u2019ll get a reminder at 6 PM for tomorrow\u2019s jobs, and right away when a new job is added.']));
+    c.appendChild(el('div',{class:'note',style:'color:var(--ink);margin-bottom:10px'},['One tap: your phone will ding when a new job is added or a date changes, and at 6 PM for tomorrow\u2019s jobs. Tap the button, then tap ',el('b',{},['Allow']),'.']));
     var b=el('button',{type:'button',style:'width:100%'},['Turn on notifications']);
     b.addEventListener('click',function(){ b.disabled=true; b.textContent='Turning on\u2026';
       registerPush(false).then(function(){ toast('Notifications are on!'); render(); }).catch(function(e){ b.disabled=false; b.textContent='Turn on notifications'; toast(e.message==='blocked'?'Notifications are blocked \u2014 allow them in Settings.':e.message==='notallowed'?'Please tap Allow to get notifications.':'Could not turn on notifications. Try again.'); });
@@ -342,7 +387,7 @@
   }
   var jobDay='';
   function renderJobs(){
-    var nc=notifCard();
+    var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ app.appendChild(nc); nc=null; }
     var t=todayStr(), tm=addDays(t,1);
     var jobs=(data.jobs||[]).filter(function(j){ return j.date>=t || ((j.kind==='clean'||j.kind==='extra') && !j.done && !doneLocal[j.id] && j.date>=addDays(t,-3)); });
     var isD=function(j){ return !!(j.done||doneLocal[j.id]); };
