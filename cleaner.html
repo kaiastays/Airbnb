@@ -223,6 +223,7 @@
       (data.jobs||[]).forEach(function(j){ if(j.done) delete doneLocal[j.id]; });
       try{ localStorage.setItem('kaiaCleanerDone:'+token, JSON.stringify(doneLocal)); }catch(e){}
       if(!rendered || tab==='jobs' || tab==='pay'){ rendered=true; render(); }   // don't wipe a form she is filling in
+      if(data.vapidKey && pushSupported() && !window.__swWarm){ window.__swWarm=1; try{ navigator.serviceWorker.register('firebase-messaging-sw.js').catch(function(){}); }catch(e){} } // get it ready early so 'Turn on' is quick
       if(data.vapidKey && notifOn && 'Notification' in window && Notification.permission==='granted' && !window.__pushReg){ window.__pushReg=1; registerPush(true).catch(function(){}); hookForeground(); }
     })(); }
 
@@ -309,20 +310,39 @@
   var standalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true;
   function pushSupported(){ return 'Notification' in window && 'serviceWorker' in navigator && window.firebase && firebase.messaging; }
   var notifOn=false; try{ notifOn=localStorage.getItem('kaiaCleanerPush:'+token)==='1'; }catch(e){}
+  var pushStage=function(){};
+  function withTimeout(pr,ms,msg){ return new Promise(function(res,rej){ var t=setTimeout(function(){ rej(new Error(msg)); },ms); pr.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); }); }); }
   function registerPush(silent){
     if(!data||!data.vapidKey||!pushSupported()) return Promise.reject(new Error('unsupported'));
-    return navigator.serviceWorker.register('firebase-messaging-sw.js').then(function(reg){
-      return (Notification.permission==='granted'?Promise.resolve('granted'):(silent?Promise.resolve(Notification.permission):Notification.requestPermission())).then(function(perm){
-        if(perm!=='granted') throw new Error(perm==='denied'?'blocked':'notallowed');
-        return firebase.messaging().getToken({vapidKey:data.vapidKey, serviceWorkerRegistration:reg});
-      });
+    var reg0;
+    pushStage('Preparing\u2026');
+    return withTimeout(navigator.serviceWorker.register('firebase-messaging-sw.js'),20000,'slowsw').then(function(reg){
+      reg0=reg;
+      if(Notification.permission==='granted') return 'granted';
+      if(silent) return Notification.permission;
+      pushStage('Tap Allow on the popup\u2026');
+      return withTimeout(Promise.resolve(Notification.requestPermission()),60000,'noprompt');
+    }).then(function(perm){
+      if(perm!=='granted') throw new Error(perm==='denied'?'blocked':'notallowed');
+      pushStage('Connecting\u2026');
+      return withTimeout(navigator.serviceWorker.ready,20000,'slowsw');
+    }).then(function(){
+      return withTimeout(firebase.messaging().getToken({vapidKey:data.vapidKey, serviceWorkerRegistration:reg0}),30000,'slowtoken');
     }).then(function(fcm){
       if(!fcm) throw new Error('notoken');
-      return db.collection('cleanerPortal').doc(token).collection('devices').doc(fcm).set({token:fcm,at:new Date().toISOString(),ua:navigator.userAgent.slice(0,120)}).then(function(){
+      pushStage('Saving\u2026');
+      return withTimeout(db.collection('cleanerPortal').doc(token).collection('devices').doc(fcm).set({token:fcm,at:new Date().toISOString(),ua:navigator.userAgent.slice(0,120)}),20000,'slowsave').then(function(){
         notifOn=true; try{ localStorage.setItem('kaiaCleanerPush:'+token,'1'); }catch(e){}
       });
     });
   }
+  var PUSH_ERR={blocked:'Notifications are blocked. Open your phone Settings \u2192 Apps \u2192 Chrome (or KAIA Jobs) \u2192 Notifications \u2192 allow, then try again.',
+    notallowed:'You didn\u2019t tap Allow. Tap the button again and choose Allow.',
+    noprompt:'The Allow popup didn\u2019t show. Look for a small bell \uD83D\uDD14 or lock \uD83D\uDD12 in the address bar, tap it and allow notifications, then tap the button again.',
+    slowsw:'Your internet is slow right now. Try again on Wi-Fi.',
+    slowtoken:'Google took too long to answer. Check your internet and tap the button again.',
+    slowsave:'Could not save \u2014 check your internet and try again.',
+    notoken:'Google did not give a notification ID. Try again in a minute.'};
   var fgHooked=false;
   function hookForeground(){ if(fgHooked||!pushSupported()) return; fgHooked=true; try{ firebase.messaging().onMessage(function(p){ var n=(p&&p.notification)||{}; toast((n.title||'New job')+(n.body?' \u2014 '+n.body.split('\n')[0]:'')); setTimeout(load,1500); }); }catch(e){} }
   function notifCard(){
@@ -339,9 +359,10 @@
     c.appendChild(el('div',{class:'note',style:'color:var(--ink);margin-bottom:10px'},['One tap: your phone will ding when a new job is added or a date changes, and at 6 PM for tomorrow\u2019s jobs. Tap the button, then tap ',el('b',{},['Allow']),'.']));
     var b=el('button',{type:'button',style:'width:100%'},['Turn on notifications']);
     b.addEventListener('click',function(){ b.disabled=true; b.textContent='Turning on\u2026';
-      registerPush(false).then(function(){ toast('Notifications are on!'); render(); }).catch(function(e){ b.disabled=false; b.textContent='Turn on notifications'; toast(e.message==='blocked'?'Notifications are blocked \u2014 allow them in Settings.':e.message==='notallowed'?'Please tap Allow to get notifications.':'Could not turn on notifications. Try again.'); });
+      pushStage=function(t){ b.textContent=t; }; registerPush(false).then(function(){ pushStage=function(){}; toast('Notifications are on!'); render(); }).catch(function(e){ pushStage=function(){}; b.disabled=false; b.textContent='Try again'; var m=PUSH_ERR[e.message]||('Could not turn on: '+(e.message||e)); errBox.textContent=m; errBox.style.display='block'; });
     });
     c.appendChild(b);
+    var errBox=el('div',{class:'note',style:'display:none;color:var(--rust);margin-top:8px'}); c.appendChild(errBox);
     return c;
   }
   var maintSent={}; try{ maintSent=JSON.parse(localStorage.getItem('kaiaMaint:'+token)||'{}'); }catch(e){}
