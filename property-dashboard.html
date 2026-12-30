@@ -520,6 +520,9 @@ th{padding:8px 10px}
 .ulines{font-size:13px;line-height:1.5;color:var(--ink)}
 .ustats{display:flex;gap:14px;font-size:12.5px;color:var(--ink-soft)}.ustats b{color:var(--ink);font-family:'JetBrains Mono',monospace}
 .uflags{display:flex;gap:6px;flex-wrap:wrap}
+.stars{display:inline-flex;gap:2px}.stars .st{background:none;border:0;padding:2px 3px;font-size:26px;line-height:1;color:var(--line);cursor:pointer;min-width:0;box-shadow:none}.stars .st.on{color:#E0A526}
+.rev-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.rev-tags .chip,.ufilters .chip{background:var(--paper-raised);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:5px 11px;min-height:32px;font-size:12.5px;box-shadow:none}.rev-tags .chip.on,.ufilters .chip.on{background:var(--rust,#B4532A);border-color:var(--rust,#B4532A);color:#fff}.ufilters .chip.on{background:var(--ink);border-color:var(--ink)}
+.rev-card.poor{border-color:var(--rust);border-left-width:4px}.rev-st{font-size:13px;color:#C48A12;margin-top:6px;white-space:pre}
 .uf{font-size:11.5px;border-radius:6px;padding:2px 7px;background:var(--line-soft);color:var(--ink-soft)}
 .uf.bad{background:var(--rust-l,#F7ECE9);color:var(--rust)}.uf.warn{background:var(--amber-l);color:var(--amber)}
 .uacts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -1397,6 +1400,7 @@ body.role-ops .fin{display:none!important}
     var pendX=(issues||[]).filter(function(x){return x.type==='expense' && x.status==='pending';}); if(pendX.length) items.push({type:'expensein', tone:'amber', text:pendX.length+' expense'+(pendX.length>1?'s':'')+' from cleaners to approve'+(pendX.some(function(x){return x.exp&&x.exp.own;})?' (some need reimbursement)':'')});
     (issues||[]).filter(function(x){return x.status!=='resolved' && x.type!=='expense' && x.type!=='extrareq' && x.type!=='photo';}).forEach(function(x){ items.push({type:'issue', tone:'red', text:'Problem reported at '+propShort(x.propertyId)+(x.by?' by '+x.by:'')+': '+String(x.text||'').slice(0,90)}); });
     openSched().filter(function(x){return x.date<=today();}).forEach(function(x){ var t=MAINT_TASKS.find(function(m){return m.id===x.task;}); items.push({type:'maintenance', tone:'amber', text:'Maintenance '+(x.date<today()?'scheduled '+niceDay(x.date)+' not done yet':'scheduled today')+': '+propShort(x.pid)+' \u2014 '+(t?t.name.replace(/ \(.*\)$/,''):x.task)+(Number(x.staff)>=0&&cleaners[x.staff]?' ('+cleaners[x.staff]+')':'')}); });
+    (function(){ var fu=bookings.filter(function(b){return reviewNeedsAction(b.review);}); if(fu.length) items.push({type:'reviews',tone:'red',text:fu.length+' poor guest rating'+(fu.length>1?'s':'')+' to follow up: '+fu.slice(0,3).map(function(b){return propShort(b.propertyId)+' ('+(b.review.stars?b.review.stars+'\u2605':(b.review.tags||[])[0]||'')+')';}).join(', ')}); })();
     if(L().start){ var lc=linenCounts(), ln=linenNeedSoon(3); var lowL=LINEN_ITEMS.filter(function(z){ return lc[z[0]].ready<ln[z[0]]; }); if(lowL.length) items.push({type:'linens',tone:'red',text:'Low clean linens: '+lowL.map(function(z){ return z[1].toLowerCase()+' ('+Math.max(0,lc[z[0]].ready)+' ready, '+ln[z[0]]+' needed)'; }).join(', ')+' \u2014 next 3 days'});
       var lateL=linenUsed().filter(function(u){return !u.ret && daysBetween(u.b.checkOut,today())>=2;}); if(lateL.length) items.push({type:'linens',tone:'amber',text:lateL.length+' dirty bedsheet set'+(lateL.length>1?'s':'')+' not yet returned for laundry ('+lateL.map(function(u){return (cleaners[u.who]||'?').split(' ')[0];}).filter(function(v,i,a){return a.indexOf(v)===i;}).join(', ')+')'}); }
     upcomingVacancies(14).forEach(function(p){
@@ -1526,6 +1530,7 @@ body.role-ops .fin{display:none!important}
     ['earnings','My earnings','Your management fees and margins'],
     ['expenses','Expenses','Bills, repairs, supplies per unit'],
     ['linens','Linens','Queen/double sets, extra bed sets, towels, bath mats'],
+    ['reviews','Guest ratings','How guests rated their stay; follow up on poor stays and cleaning complaints'],
     ['maintenance','Maintenance & problems','Schedules, plus problems reported by cleaners'],
     ['performance','Unit performance','Rank units by income, occupancy and nightly rate'],
     ['supplies','Supplies','Stockroom, supplies per unit, who took what'],
@@ -1536,7 +1541,7 @@ body.role-ops .fin{display:none!important}
     ['team','Team & access','Give an assistant her own login'],
     ['backup','Backup & account','Restore, export, sign out']
   ];
-  var MORE_GROUPS=[['Daily work',['haraya','calsync','maintenance','supplies','linens']],['Money',['owner','earnings','expenses','pricing','performance','overview']],['Units & owners',['properties','unitinfo']],['Team & settings',['team','backup']]];
+  var MORE_GROUPS=[['Daily work',['haraya','calsync','maintenance','supplies','linens','reviews']],['Money',['owner','earnings','expenses','pricing','performance','overview']],['Units & owners',['properties','unitinfo']],['Team & settings',['team','backup']]];
   var moreQuery='';
   var OPS_HIDDEN={owner:1,earnings:1,expenses:1,performance:1,overview:1,properties:1,team:1,pricing:1};
   function allowedTab(id){ if(id==='team' && !isOwnerRole()) return false; return !(isOps() && OPS_HIDDEN[id]); }
@@ -1631,7 +1636,7 @@ body.role-ops .fin{display:none!important}
     var hiddenN=items.filter(function(it){return calSync.todoHidden[it.text];}).length;
     items=items.filter(function(it){return !calSync.todoHidden[it.text];});
     if(items.length||hiddenN){
-      var TAB_FOR={linens:'linens',paycheck:'cleaning',extra:'cleaning',expensein:'expenses',booking:'bookings',calendar:'calsync',sheet:'calsync',pricing:'pricing',vacancy:'pricing',maintenance:'maintenance',cleaning:'cleaning',supplies:'supplies',issue:'maintenance'};
+      var TAB_FOR={reviews:'reviews',linens:'linens',paycheck:'cleaning',extra:'cleaning',expensein:'expenses',booking:'bookings',calendar:'calsync',sheet:'calsync',pricing:'pricing',vacancy:'pricing',maintenance:'maintenance',cleaning:'cleaning',supplies:'supplies',issue:'maintenance'};
       var ab=el('details',{class:'alerts'},[el('summary',{},[items.length?'To do ('+items.length+') \u25be':'To do \u2014 all clear \u2713'])]); if(items.length && items.length<=8) ab.setAttribute('open','open');
       items.slice(0,40).forEach(function(it){ ab.appendChild(el('div',{class:'al',onclick:function(){ if(it.type==='paycheck'){ cleaningView='pay'; payrollWeekStart=saturdayOnOrBefore(today()); } goTab(TAB_FOR[it.type]||'overview');}},[el('span',{},[it.text.replace(/\s*\((Calendar sync|Pricing) tab\)/,'')]),el('span',{class:'go'},['Open \u203a']),el('button',{type:'button',class:'al-x',title:'Hide this',onclick:function(ev){ ev.stopPropagation(); calSync.todoHidden[it.text]=new Date().toISOString(); saveCalSync().then(render); }},['\u2715'])])); });
       if(hiddenN) ab.appendChild(el('div',{class:'al',style:'justify-content:flex-end;color:var(--ink-soft);font-size:12px',onclick:function(){ calSync.todoHidden={}; saveCalSync().then(render); }},[hiddenN+' hidden \u00b7 Show again']));
@@ -2582,7 +2587,10 @@ body.role-ops .fin{display:none!important}
       el('div',{class:'bk-top'},[el('span',{class:'bk-unit'},[propShort(b.propertyId)]),el('b',{class:'bk-guest'},[b.guest||'Guest']),el('span',{class:'bk-amt mono fin'},[fmt(pi.total)]),sel]),
       el('div',{class:'bk-dates'},[weekdayShort(b.checkIn)+' '+b.checkIn.slice(5)+' \u2192 '+weekdayShort(b.checkOut)+' '+b.checkOut.slice(5)+(b.checkIn.slice(0,4)!==today().slice(0,4)?' '+b.checkIn.slice(0,4):'')+' \u00b7 '+nightsOfB(b)+'n'+(b.channel?' \u00b7 '+b.channel:''),el('span',{class:'bk-st '+stc},[st]),pi.tracked&&pi.due>0?el('span',{class:'uf bad fin'},[fmt(pi.due)+' due']):null].concat(flags)),
       st!=='Completed'||b.checkOut>=addDays(today(),-3)?quickLine(b):((b.pax||b.staffNote)?el('div',{class:'qline',style:'cursor:default'},[guestSummary(b).join(' \u00b7 ')]):null),
+      reviewOpenId===b.id?reviewEditor(b):null,
       el('div',{class:'bk-acts'},[
+        reviewBadge(b),
+        b.checkIn<=today()?el('button',{class:'small ghost',type:'button',onclick:function(){ reviewOpenId=reviewOpenId===b.id?null:b.id; quickOpenId=null; render(); }},[b.review?'\u2B50 Rating':'\u2B50 Rate stay']):null,
         proofLinks(b),
         isOps()?null:el('button',{class:'small ghost',type:'button',title:'Save a screenshot of the Airbnb / Booking.com reservation to Google Drive',onclick:function(){ attachBookingProof(b); }},['\uD83D\uDCCE Add proof']),
         el('button',{class:'small ghost',type:'button',onclick:function(){ editingBookingId=b.id; quickOpenId=null; render(); }},['Edit all']),
@@ -5191,6 +5199,96 @@ body.role-ops .fin{display:none!important}
     return c;
   }
   function linenNeedSoon(days){ var need={}; LINEN_ITEMS.forEach(function(z){need[z[0]]=0;}); computeCleaningTasks(today(),days||3).forEach(function(tk){ if(tk.done) return; cleaningItems(tk.propertyId,linenSetupFor(bookings.find(function(b){return b.id===tk.id;}))).forEach(function(it){ need[it[0]]+=it[1]; }); }); return need; }
+  // ---- Guest ratings (how the guest rated the stay) ----
+  var REVIEW_TAGS=['Not clean','Hair / dust','Linens / towels','Bad smell','Ants / pests','Broken / not working','Aircon','Wi-Fi','Hot water','Missing items','Check-in problem','Noise','Not as described','Slow reply'];
+  var REVIEW_CLEAN_TAGS={'Not clean':1,'Hair / dust':1,'Linens / towels':1,'Bad smell':1,'Ants / pests':1,'Missing items':1};
+  var reviewOpenId=null, reviewView='poor', reviewUnit='';
+  function stayCleaner(b){ // who cleaned the unit before this guest arrived
+    var prev=bookings.filter(function(x){ return x.propertyId===b.propertyId && x.id!==b.id && x.checkOut<=b.checkIn; }).sort(function(a,c){ return c.checkOut.localeCompare(a.checkOut); })[0];
+    if(!prev) return -1; try{ var tk=buildCleaningTask(prev,0); return tk&&tk.cleanerIndex!=null?Number(tk.cleanerIndex):-1; }catch(e){ return -1; } }
+  function isPoorReview(r){ if(!r) return false; return (Number(r.stars)>0&&Number(r.stars)<=3) || (Number(r.clean)>0&&Number(r.clean)<=3) || (r.tags||[]).length>0; }
+  function reviewNeedsAction(r){ return isPoorReview(r) && !r.fixed; }
+  function starRow(val,onPick,size){ var w=el('span',{class:'stars'+(size?' '+size:'')}); for(var i=1;i<=5;i++){ (function(n){ w.appendChild(el('button',{type:'button',class:'st'+(n<=val?' on':''),'aria-label':n+' star'+(n>1?'s':''),onclick:function(ev){ ev.stopPropagation(); onPick(n===val?0:n); }},['\u2605'])); })(i); } return w; }
+  function starsText(n){ n=Number(n)||0; return n?'\u2605'.repeat(n)+'\u2606'.repeat(5-n):''; }
+  function reviewBadge(b){ var r=b.review; if(!r||!(r.stars||r.clean||(r.tags||[]).length)) return null; var poor=isPoorReview(r);
+    return el('span',{class:'uf'+(poor?(r.fixed?'':' bad'):''),title:'Guest rating'},['\u2605 '+(r.stars||'\u2014')+(r.clean?' \u00b7 clean '+r.clean:'')+(poor?(r.fixed?' \u00b7 fixed':' \u00b7 follow up'):'')]); }
+  function reviewEditor(b,onDone){
+    var r=JSON.parse(JSON.stringify(b.review||{})); r.tags=r.tags||[];
+    if(r.cleaner==null) r.cleaner=stayCleaner(b);
+    var box=el('div',{class:'qed rev-ed',onclick:function(ev){ ev.stopPropagation(); }});
+    function draw(){ box.innerHTML='';
+      box.appendChild(el('div',{class:'qed-row'},[el('span',{class:'qed-l',style:'min-width:92px'},['Overall']),starRow(r.stars||0,function(n){ r.stars=n; draw(); })]));
+      box.appendChild(el('div',{class:'qed-row'},[el('span',{class:'qed-l',style:'min-width:92px'},['Cleanliness']),starRow(r.clean||0,function(n){ r.clean=n; draw(); })]));
+      var tg=el('div',{class:'rev-tags'}); REVIEW_TAGS.forEach(function(t){ var on=r.tags.indexOf(t)>=0; tg.appendChild(el('button',{type:'button',class:'chip'+(on?' on':''),onclick:function(){ if(on) r.tags=r.tags.filter(function(x){return x!==t;}); else r.tags.push(t); draw(); }},[t])); });
+      box.appendChild(el('div',{class:'field'},[el('label',{},['What went wrong (tap all that apply)']),tg]));
+      var cm=el('textarea',{placeholder:'What the guest said (copy from the review or message)',style:'min-height:60px;width:100%;display:block;box-sizing:border-box;font:inherit;font-size:14px'}); cm.value=r.comment||''; cm.addEventListener('input',function(){ r.comment=cm.value; });
+      box.appendChild(el('div',{class:'field'},[el('label',{},['Guest comment']),cm]));
+      var cs=el('select',{}); cs.appendChild(el('option',{value:'-1'},['\u2014 not sure \u2014'])); cleaners.forEach(function(n,ix){ cs.appendChild(el('option',{value:String(ix)},[n])); }); cs.value=String(r.cleaner); cs.addEventListener('change',function(){ r.cleaner=Number(cs.value); });
+      var ac=el('input',{value:r.action||'',placeholder:'What you did, e.g. reminded cleaner, fixed aircon, refund \u20B1500'}); ac.addEventListener('input',function(){ r.action=ac.value; });
+      box.appendChild(el('div',{class:'qed-row'},[el('div',{class:'field',style:'flex:1;min-width:140px'},[el('label',{},['Cleaned before this stay']),cs]),el('div',{class:'field',style:'flex:2;min-width:180px'},[el('label',{},['Action taken']),ac])]));
+      var fx=el('input',{type:'checkbox'}); fx.checked=!!r.fixed; fx.addEventListener('change',function(){ r.fixed=fx.checked; });
+      if(isPoorReview(r)) box.appendChild(el('label',{style:'display:flex;gap:6px;align-items:center;font-size:13px;margin:4px 0'},[fx,'Followed up / fixed']));
+      box.appendChild(el('div',{style:'display:flex;gap:8px;margin-top:8px'},[
+        el('button',{type:'button',onclick:function(){ pushUndoSnapshot(); r.comment=String(r.comment||'').trim().slice(0,600); r.action=String(r.action||'').trim().slice(0,300); r.at=r.at||new Date().toISOString(); r.updated=new Date().toISOString();
+          if(!r.stars && !r.clean && !r.tags.length && !r.comment) delete b.review; else b.review=r;
+          reviewOpenId=null; save('bookings',bookings).then(function(){ try{ toast('Rating saved'); }catch(e){} }); (onDone||render)(); }},['Save rating']),
+        el('button',{type:'button',class:'ghost',onclick:function(){ reviewOpenId=null; (onDone||render)(); }},['Cancel'])]));
+    }
+    draw(); return box;
+  }
+  function reviewedStays(){ return bookings.filter(function(b){ return b.review && (b.review.stars||b.review.clean||(b.review.tags||[]).length); }); }
+  function avg(a){ a=a.filter(function(x){return Number(x)>0;}); return a.length?(a.reduce(function(s,x){return s+Number(x);},0)/a.length):0; }
+  function renderReviews(panel){
+    panel.appendChild(el('div',{class:'section-title'},['\u2B50 Guest ratings']));
+    panel.appendChild(el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin:-6px 0 12px;line-height:1.5'},['Record how each guest rated the stay (from the Airbnb / Booking.com review or their message). A rating of 3 stars or lower, or anything ticked under \u201cwhat went wrong\u201d, is a poor stay and stays on the follow-up list until you mark it fixed. The cleaner is filled in automatically (whoever cleaned before the guest arrived).']));
+    var all=reviewedStays(), since=addDays(today(),-90);
+    var fu=all.filter(function(b){return reviewNeedsAction(b.review);});
+    var chips=el('div',{class:'ufilters'}); [['poor','Needs follow-up ('+fu.length+')'],['rate','Rate recent stays'],['all','All ratings ('+all.length+')'],['summary','By unit & cleaner']].forEach(function(v){ chips.appendChild(el('button',{type:'button',class:'chip'+(reviewView===v[0]?' on':''),onclick:function(){ reviewView=v[0]; reviewOpenId=null; render(); }},[v[1]])); });
+    panel.appendChild(chips);
+    function row(b){ var r=b.review||{}, open=reviewOpenId===b.id;
+      var c=el('div',{class:'hsec rev-card'+(reviewNeedsAction(r)?' poor':'')},[
+        el('div',{style:'display:flex;gap:8px;align-items:baseline;flex-wrap:wrap'},[el('b',{},[propShort(b.propertyId)]),el('span',{},[b.guest||'Guest']),el('span',{class:'sub',style:'font-size:12px;color:var(--ink-soft)'},[niceDay(b.checkIn)+' \u2192 '+niceDay(b.checkOut)+(b.channel?' \u00b7 '+b.channel:'')]),el('span',{style:'margin-left:auto'},[reviewBadge(b)])])]);
+      if(!open){
+        if(r.stars||r.clean) c.appendChild(el('div',{class:'rev-st'},[r.stars?'Overall '+starsText(r.stars):'',r.clean?'   Cleanliness '+starsText(r.clean):'']));
+        if((r.tags||[]).length) c.appendChild(el('div',{class:'rev-tags'},r.tags.map(function(t){ return el('span',{class:'uf bad'},[t]); })));
+        if(r.comment) c.appendChild(el('div',{style:'font-size:13px;margin-top:6px;white-space:pre-wrap'},['\u201c'+r.comment+'\u201d']));
+        var meta=[]; if(r.cleaner>=0&&cleaners[r.cleaner]) meta.push('Cleaned by '+cleaners[r.cleaner]); if(r.action) meta.push('Action: '+r.action);
+        if(meta.length) c.appendChild(el('div',{style:'font-size:12px;color:var(--ink-soft);margin-top:6px'},[meta.join(' \u00b7 ')]));
+        var acts=el('div',{class:'bk-acts',style:'margin-top:8px'},[el('button',{type:'button',class:'small ghost',onclick:function(){ reviewOpenId=b.id; render(); }},[b.review?'\u270e Edit rating':'\u2B50 Add rating'])]);
+        if(reviewNeedsAction(r)) acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ var a=prompt('What did you do about it? (optional)',r.action||''); if(a===null) return; pushUndoSnapshot(); b.review.action=String(a).trim().slice(0,300)||b.review.action||''; b.review.fixed=true; b.review.fixedAt=today(); save('bookings',bookings).then(render); }},['\u2714 Mark fixed']));
+        c.appendChild(acts);
+      } else c.appendChild(reviewEditor(b));
+      return c; }
+    if(reviewView==='poor'){
+      if(!fu.length) panel.appendChild(el('div',{class:'empty'},['No poor stays waiting for follow-up \u2713']));
+      fu.sort(function(a,b){return b.checkOut.localeCompare(a.checkOut);}).forEach(function(b){ panel.appendChild(row(b)); });
+    } else if(reviewView==='rate'){
+      var t=today(), list=bookings.filter(function(b){ return b.checkOut<=t && b.checkOut>=addDays(t,-30) && !b.review; }).sort(function(a,b){return b.checkOut.localeCompare(a.checkOut);});
+      panel.appendChild(el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin-bottom:8px'},['Check-outs in the last 30 days with no rating yet ('+list.length+').']));
+      if(!list.length) panel.appendChild(el('div',{class:'empty'},['All recent stays are rated \u2713']));
+      list.slice(0,40).forEach(function(b){ panel.appendChild(row(b)); });
+    } else if(reviewView==='all'){
+      var us=el('select',{style:'width:auto;margin-bottom:10px'},[el('option',{value:''},['All units'])].concat(props.map(function(p){ return el('option',{value:p.id},[propShort(p.id)]); }))); us.value=reviewUnit; us.addEventListener('change',function(){ reviewUnit=us.value; render(); });
+      panel.appendChild(us);
+      var l2=all.filter(function(b){return !reviewUnit||b.propertyId===reviewUnit;}).sort(function(a,b){return b.checkOut.localeCompare(a.checkOut);});
+      if(!l2.length) panel.appendChild(el('div',{class:'empty'},['No ratings recorded yet.']));
+      l2.slice(0,80).forEach(function(b){ panel.appendChild(row(b)); });
+    } else {
+      var u=el('div',{class:'hsec'},[el('h3',{},['By unit (last 90 days)'])]);
+      props.forEach(function(p){ var l=all.filter(function(b){return b.propertyId===p.id && b.checkOut>=since;}); if(!l.length) return; var poor=l.filter(function(b){return isPoorReview(b.review);}).length;
+        var tc={}; l.forEach(function(b){ (b.review.tags||[]).forEach(function(t){ tc[t]=(tc[t]||0)+1; }); }); var top=Object.keys(tc).sort(function(a,b){return tc[b]-tc[a];}).slice(0,3).map(function(t){return t+(tc[t]>1?' \u00d7'+tc[t]:'');});
+        var ov=avg(l.map(function(b){return b.review.stars;})), cl=avg(l.map(function(b){return b.review.clean;}));
+        u.appendChild(el('div',{class:'hrow'},[el('span',{},[el('b',{style:'font-weight:500'},[propShort(p.id)]),el('span',{class:'sub'},[l.length+' rated \u00b7 '+poor+' poor'+(top.length?' \u00b7 '+top.join(', '):'')])]),el('span',{class:'mono',style:(ov&&ov<4.5)||(cl&&cl<4.5)?'color:var(--rust)':''},['\u2605 '+(ov?ov.toFixed(1):'\u2014')+' \u00b7 clean '+(cl?cl.toFixed(1):'\u2014')])])); });
+      if(u.children.length===1) u.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft)'},['No ratings in the last 90 days.']));
+      panel.appendChild(u);
+      var cw=el('div',{class:'hsec'},[el('h3',{},['By cleaner (last 90 days)'])]);
+      cleaners.forEach(function(n,ix){ var l=all.filter(function(b){return Number(b.review.cleaner)===ix && b.checkOut>=since;}); if(!l.length) return;
+        var cp=l.filter(function(b){ return (Number(b.review.clean)>0&&Number(b.review.clean)<=3) || (b.review.tags||[]).some(function(t){return REVIEW_CLEAN_TAGS[t];}); }).length, cl=avg(l.map(function(b){return b.review.clean;}));
+        cw.appendChild(el('div',{class:'hrow'},[el('span',{},[el('b',{style:'font-weight:500'},[n]),el('span',{class:'sub'},[l.length+' rated stays \u00b7 '+cp+' cleaning complaint'+(cp===1?'':'s')])]),el('span',{class:'mono',style:cp?'color:var(--rust)':''},['clean '+(cl?cl.toFixed(1):'\u2014')])])); });
+      if(cw.children.length===1) cw.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft)'},['No ratings linked to a cleaner yet.']));
+      panel.appendChild(cw);
+    }
+  }
   var linenForm='';
   function renderLinens(panel){
     var x=L();
@@ -9203,6 +9301,7 @@ body.role-ops .fin{display:none!important}
     else if(activeTab==='more')renderMore(panel);
     else if(activeTab==='units')renderUnits(panel);
     else if(activeTab==='linens')renderLinens(panel);
+    else if(activeTab==='reviews')renderReviews(panel);
     else if(activeTab==='overview')renderOverview(panel);
     else if(activeTab==='performance')renderPerformance(panel);
     else if(activeTab==='supplies')renderSupplies(panel);
