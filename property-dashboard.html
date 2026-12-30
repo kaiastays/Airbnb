@@ -5123,14 +5123,27 @@ body.role-ops .fin{display:none!important}
   // 1 sheet set = 1 bedsheet + 1 duvet cover + 4 pillow cases; each set also uses 2 towels
   function setItems(size,n){ n=n||1; return [['bedsheet_'+size,n],['duvet_'+size,n],['pillow',4*n],['towel',2*n]]; }
   function linenSize(pid){ var s0=L().sizes[pid]; if(s0) return s0; var p=props.find(function(x){return x.id===pid;})||{}; var nm=(p.name||'')+' '+(p.shortcut||''); if(isHaraya(pid) || /haraya|apple\s*one/i.test(nm)) return 'none'; return /casa\s*mira|midpoint|la\s*guardia/i.test(nm)?'double':'queen'; }
-  function linenSets(pid){ var n=Number(L().sets[pid]); return n>0?n:1; }
+  function linenSets(pid){ var n=Number(L().sets[pid]); if(n>0) return n; var p=props.find(function(q){return q.id===pid;})||{}; return /baseline/i.test((p.name||'')+' '+(p.shortcut||''))?2:1; }
   function linenBaths(pid){ var n=Number(L().baths[pid]); if(n>0) return n; var p=props.find(function(x){return x.id===pid;})||{}; return /baseline/i.test((p.name||'')+' '+(p.shortcut||''))?2:1; }
   var LINEN_INUSE_DEFAULTS=[[/solinea/i,2],[/median.*1109|1109/i,2],[/median.*1208|1208/i,1],[/baseline/i,2],[/grand/i,1],[/be\s*1735|1735/i,1],[/be\s*0?614|\b0?614\b/i,1],[/la\s*guardia|\blg\b/i,1],[/midpoint/i,1],[/one\s*pav/i,1]];
   function linenInUse(pid){ var x=L(); if(x.inUse[pid]!==undefined) return Number(x.inUse[pid])||0; if(linenSize(pid)==='none') return 0; var p=props.find(function(q){return q.id===pid;})||{}, nm=(p.name||'')+' '+(p.shortcut||''); var d=LINEN_INUSE_DEFAULTS.find(function(r){return r[0].test(nm);}); return d?d[1]:0; }
-  function cleaningItems(pid){ var z=linenSize(pid); if(z==='none') return []; return setItems(z,linenSets(pid)).concat([['mat',linenBaths(pid)]]); }
-  function itemsText(arr){ return arr.map(function(it){ var nm=linenName(it[0]).replace(/ \u2014 (double|queen)/,''); return it[1]+' '+nm.toLowerCase()+(it[1]>1&&!/s$/.test(nm)?'s':''); }).join(', '); }
+  // extra bed (e.g. Baseline sofa bed) when the guest count reaches a number
+  function linenExtra(pid){ var x=L(); x.extra=x.extra||{}; if(x.extra[pid]) return x.extra[pid]; var p=props.find(function(q){return q.id===pid;})||{}; return /baseline/i.test((p.name||'')+' '+(p.shortcut||''))?{from:5,size:'double'}:null; }
+  function guestCount(b){ var n=Number(String((b&&b.pax)||'').replace(/[^0-9]/g,'')); return n>0?n:0; }
+  function cleaningItems(pid,b){
+    var z=linenSize(pid); if(z==='none') return [];
+    var n=linenSets(pid), pax=guestCount(b), out={}, add=function(k,q){ out[k]=(out[k]||0)+q; };
+    setItems(z,n).forEach(function(it){ if(it[0]!=='towel') add(it[0],it[1]); });
+    var ex=linenExtra(pid), sets=n;
+    if(ex && ex.from && pax>=ex.from){ setItems(ex.size||'double',1).forEach(function(it){ if(it[0]!=='towel') add(it[0],it[1]); }); sets++; }
+    // towels: 2 per set, or 1 per guest when there are more guests
+    add('towel', Math.max(2*n, pax>2*n?pax:0, ex&&pax>=ex.from?pax:0));
+    add('mat',linenBaths(pid));
+    return LINEN_ITEMS.map(function(z){return z[0];}).filter(function(k){return out[k];}).map(function(k){return [k,out[k]];});
+  }
+  function itemsText(arr){ return arr.map(function(it){ var m=linenName(it[0]).match(/^(.*?)(?: \u2014 (double|queen))?$/), nm=m[1].toLowerCase(); return it[1]+' '+(m[2]?m[2]+' ':'')+nm+(it[1]>1&&!/s$/.test(nm)?'s':''); }).join(', '); }
   function linenUsed(){ var x=L(); if(!x.start) return []; var t=today();
-    return bookings.filter(function(b){ return cleaningDone[b.id] && b.checkOut>=x.start && b.checkOut<=t && linenSize(b.propertyId)!=='none'; }).map(function(b){ var tk=buildCleaningTask(b,0); return {b:b,size:linenSize(b.propertyId),qty:linenSets(b.propertyId),items:cleaningItems(b.propertyId),who:tk.cleanerIndex,ret:x.returns[b.id]||null}; }); }
+    return bookings.filter(function(b){ return cleaningDone[b.id] && b.checkOut>=x.start && b.checkOut<=t && linenSize(b.propertyId)!=='none'; }).map(function(b){ var tk=buildCleaningTask(b,0); return {b:b,size:linenSize(b.propertyId),qty:linenSets(b.propertyId),items:cleaningItems(b.propertyId,b),who:tk.cleanerIndex,ret:x.returns[b.id]||null}; }); }
   function linenCounts(){
     var x=L(), c={}; LINEN_ITEMS.forEach(function(z){ c[z[0]]={owned:0,back:0,used:0,returned:0,repOut:0,repIn:0,discard:0,inUse:0}; });
     x.log.forEach(function(e){ var k=c[e.item]; if(!k) return; var q=Number(e.qty)||0;
@@ -5140,12 +5153,12 @@ body.role-ops .fin{display:none!important}
     Object.keys(c).forEach(function(z){ var k=c[z]; k.ready=k.owned+k.back+k.repIn-k.used-k.repOut; k.waiting=k.used-k.returned; k.atLaundry=Math.max(0,k.returned-k.back); k.repair=Math.max(0,k.repOut-k.repIn-k.discard); k.total=k.ready+k.inUse+k.waiting+k.atLaundry+k.repair; });
     return c;
   }
-  function linenNeedSoon(days){ var need={}; LINEN_ITEMS.forEach(function(z){need[z[0]]=0;}); computeCleaningTasks(today(),days||3).forEach(function(tk){ if(tk.done) return; cleaningItems(tk.propertyId).forEach(function(it){ need[it[0]]+=it[1]; }); }); return need; }
+  function linenNeedSoon(days){ var need={}; LINEN_ITEMS.forEach(function(z){need[z[0]]=0;}); computeCleaningTasks(today(),days||3).forEach(function(tk){ if(tk.done) return; cleaningItems(tk.propertyId,bookings.find(function(b){return b.id===tk.id;})).forEach(function(it){ need[it[0]]+=it[1]; }); }); return need; }
   var linenForm='';
   function renderLinens(panel){
     var x=L();
     panel.appendChild(el('div',{class:'section-title'},['\uD83D\uDECF Bedsheets, towels & mats']));
-    panel.appendChild(el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin:-6px 0 12px;line-height:1.5'},['1 sheet set = 1 bedsheet + 1 duvet cover + 4 pillow cases, plus 2 towels. Each cleaning also uses a bath mat per bathroom (Baseline 2). Balai Haraya and Apple One are not counted.']));
+    panel.appendChild(el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin:-6px 0 12px;line-height:1.5'},['1 sheet set = 1 bedsheet + 1 duvet cover + 4 pillow cases, plus 2 towels (or 1 towel per guest when there are more guests). Each cleaning also uses a bath mat per bathroom (Baseline 2). Baseline adds a double set for the sofa bed when there are 5 or more guests. Balai Haraya and Apple One are not counted.']));
     if(!x.start){
       var bx=el('div',{class:'hsec'},[el('h3',{},['Start counting \u2014 clean items in storage now'])]);
       var ins={}; LINEN_ITEMS.forEach(function(z){ ins[z[0]]=el('input',{type:'number',min:'0',placeholder:'0',style:'width:90px'}); bx.appendChild(el('div',{class:'hrow'},[el('span',{},[z[1]]),ins[z[0]]])); });
@@ -5188,10 +5201,11 @@ body.role-ops .fin{display:none!important}
     var us=el('details',{class:'paydetails'},[el('summary',{},['Each unit: size, sets in the unit now, sets per cleaning, bathrooms'])]);
     props.forEach(function(p){ var s1=el('select',{style:'width:auto'},LINEN_SIZES.concat([['none','Not counted']]).map(function(z){return el('option',{value:z[0]},[z[1]]);})); s1.value=linenSize(p.id);
       var n1=el('input',{type:'number',min:'1',value:linenSets(p.id),style:'width:56px'}), n2=el('input',{type:'number',min:'0',value:linenInUse(p.id),style:'width:56px'}), n3=el('input',{type:'number',min:'1',value:linenBaths(p.id),style:'width:56px'});
-      function sv(){ x.sizes[p.id]=s1.value; x.sets[p.id]=Math.max(1,Number(n1.value)||1); x.inUse[p.id]=Math.max(0,Number(n2.value)||0); x.baths[p.id]=Math.max(1,Number(n3.value)||1); save('maintLog',maintLog).then(render); }
-      [s1,n1,n2,n3].forEach(function(e){ e.addEventListener('change',sv); });
+      var ex0=linenExtra(p.id)||{}, n4=el('input',{type:'number',min:'0',value:ex0.from||'',placeholder:'\u2014',style:'width:56px'}), s4=el('select',{style:'width:auto'},LINEN_SIZES.map(function(z){return el('option',{value:z[0]},[z[1]]);})); s4.value=ex0.size||'double';
+      function sv(){ x.sizes[p.id]=s1.value; x.sets[p.id]=Math.max(1,Number(n1.value)||1); x.inUse[p.id]=Math.max(0,Number(n2.value)||0); x.baths[p.id]=Math.max(1,Number(n3.value)||1); x.extra=x.extra||{}; x.extra[p.id]=Number(n4.value)>0?{from:Number(n4.value),size:s4.value}:{from:0}; save('maintLog',maintLog).then(render); }
+      [s1,n1,n2,n3,n4,s4].forEach(function(e){ e.addEventListener('change',sv); });
       function lb(t,e){ return el('label',{style:'display:flex;flex-direction:column;font-size:11px;color:var(--ink-soft);gap:2px'},[t,e]); }
-      us.appendChild(el('div',{class:'hrow',style:'flex-wrap:wrap;align-items:flex-end'},[el('span',{style:'flex:1;min-width:110px;align-self:center'},[propShort(p.id)]),lb('Size',s1),lb('Sets in unit',n2),lb('Sets / cleaning',n1),lb('Bathrooms',n3)])); });
+      us.appendChild(el('div',{class:'hrow',style:'flex-wrap:wrap;align-items:flex-end'},[el('span',{style:'flex:1;min-width:110px;align-self:center'},[propShort(p.id)]),lb('Size',s1),lb('Sets in unit',n2),lb('Sets / cleaning',n1),lb('Bathrooms',n3),lb('Extra bed from guests',n4),lb('Extra bed size',s4)])); });
     panel.appendChild(us);
     var hs=el('details',{class:'paydetails'},[el('summary',{},['History'])]);
     var TN={laundryIn:'Laundry back',repairOut:'Sent for repair',repairIn:'Back from repair',discard:'Thrown away',adjust:'Correction',prepare:'Added'};
@@ -5206,7 +5220,7 @@ body.role-ops .fin{display:none!important}
     computeSupervisionTasks(from,28).filter(function(x){return x.personIndex===idx;}).forEach(function(x){ jobs.push({g:guestDetails(bookings.find(function(b){return b.id===x.id;})),id:x.id,kind:'sup',date:x.date,property:propName(x.propertyId),pid:x.propertyId,guest:String(x.guest||'').split(' ')[0],pay:x.pay}); });
     bookings.filter(function(b){return b.checkIn>=from && b.checkIn<to;}).map(buildDesignTask).filter(function(x){return x && x.personIndex===idx;}).forEach(function(x){ jobs.push({g:guestDetails(bookings.find(function(b){return b.id===x.id;})),id:x.id,kind:'design',date:x.date,property:propName(x.propertyId),pid:x.propertyId,count:x.count,pay:x.pay}); });
     extraJobsBetween(from,to).filter(function(x){return Number(x.personIndex)===idx;}).forEach(function(x){ var gb=x.bookingId?bookings.find(function(b){return b.id===x.bookingId;}):null; jobs.push({id:x.id,kind:'extra',type:x.type,date:x.date,property:propName(x.propertyId),pid:x.propertyId,pay:Math.abs(Number(x.pay)||0),done:!!cleaningDone[x.id],note:hidePhones(x.note||'').slice(0,300),time:x.time||'',guest:gb?String(gb.guest||'').split(' ')[0]:''}); });
-    if(L().start){ jobs.forEach(function(j){ if(j.kind==='clean' && linenSize(j.pid)!=='none'){ j.linen={size:linenSize(j.pid),qty:linenSets(j.pid),txt:itemsText(cleaningItems(j.pid)),ret:!!L().returns[j.id]}; } }); }
+    if(L().start){ jobs.forEach(function(j){ if(j.kind==='clean' && linenSize(j.pid)!=='none'){ j.linen={size:linenSize(j.pid),qty:linenSets(j.pid),txt:itemsText(cleaningItems(j.pid,bookings.find(function(b){return b.id===j.id;}))),ret:!!L().returns[j.id]}; } }); }
     var linenPending=L().start?linenUsed().filter(function(u){return u.who===idx && !u.ret && u.b.checkOut>=addDays(t,-14);}).map(function(u){return {id:u.b.id,date:u.b.checkOut,property:propName(u.b.propertyId),size:u.size,qty:u.qty,txt:itemsText(u.items)};}):[];
     jobs.sort(function(a,b){return a.date.localeCompare(b.date);});
     var cur=saturdayOnOrBefore(t), weeks=[];
