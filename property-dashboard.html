@@ -2699,16 +2699,37 @@ body.role-ops .fin{display:none!important}
       var date=form.querySelector('[name=date]').value;
       var note=form.querySelector('[name=note]').value.trim();
       if(!propertyId||!category||!date)return;
+      if(propertyId==='__split'){
+        var ids=[].filter.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){return c.checked;}).map(function(c){return c.value;});
+        if(ids.length<1){ alert('Tick at least one unit to split this expense.'); return; }
+        var tot=Math.round(Number(amount||0)), totA=actualCost?Math.round(Number(actualCost)):null, n=ids.length, grp=uid();
+        var each=Math.floor(tot/n), rem=tot-each*n, eachA=totA!=null?Math.floor(totA/n):null, remA=totA!=null?totA-eachA*n:0;
+        ids.forEach(function(pid,ix){ expenses.push({id:uid(),propertyId:pid,category:category,item:item,amount:each+(ix<rem?1:0),actualCost:totA!=null?eachA+(ix<remA?1:0):null,ownExpense:ownExpense,hasReceipt:hasReceipt,date:date,note:(note?note+' \u00b7 ':'')+'Split '+(ix+1)+'/'+n+' of '+fmt(tot),splitGroup:grp}); });
+        save('expenses',expenses); form.reset(); splitBox.style.display='none'; render();
+        try{ toast('Split into '+n+' units \u2014 '+fmt(each)+' each'); }catch(e){}
+        return;
+      }
       expenses.push({id:uid(),propertyId:propertyId,category:category,item:item,amount:Number(amount||0),actualCost:actualCost?Number(actualCost):null,ownExpense:ownExpense,hasReceipt:hasReceipt,date:date,note:note});
       save('expenses',expenses);
       form.reset();
       render();
     }});
     var propSel=propSelect('propertyId');
+    propSel.appendChild(el('option',{value:'__split'},['\u2795 Split across several units\u2026']));
+    var splitInfo=el('div',{style:'font-size:12px;color:var(--ink-soft);margin:6px 0'},['']);
+    var splitBox=el('div',{class:'field',style:'display:none;flex:1 1 100%;background:var(--accent-l);border-radius:10px;padding:10px'},[
+      el('label',{},['Split the amount equally across these units']),
+      el('div',{style:'display:flex;gap:6px;margin:6px 0'},[el('button',{type:'button',class:'small ghost',onclick:function(){ [].forEach.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){c.checked=true;}); updSplit(); }},['Tick all']),el('button',{type:'button',class:'small ghost',onclick:function(){ [].forEach.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){c.checked=false;}); updSplit(); }},['Untick all'])])]);
+    var splitList=el('div',{style:'display:flex;flex-wrap:wrap;gap:6px 14px'});
+    props.forEach(function(p){ var cb=el('input',{type:'checkbox',value:p.id,style:'width:18px;height:18px;min-height:auto'}); cb.checked=!isHaraya(p.id); cb.addEventListener('change',updSplit); splitList.appendChild(el('label',{style:'display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink)'},[cb,propShort(p.id)])); });
+    splitBox.appendChild(splitList); splitBox.appendChild(splitInfo);
+    function updSplit(){ var n=[].filter.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){return c.checked;}).length, t=Number(form.querySelector('[name=amount]').value)||0; splitInfo.textContent=n?(n+' units'+(t?' \u00b7 about '+fmt(Math.floor(t/n))+' each':'')+'. Enter the TOTAL amount below.'):'No units ticked.'; }
+    propSel.addEventListener('change',function(){ splitBox.style.display=propSel.value==='__split'?'block':'none'; updSplit(); });
     var categorySel=(function(){var s=el('select',{name:'category'});['Management fee','Toiletries','Cleaning','Deep cleaning','Grease trap','Aircon cleaning','Repairs','Replacement item','RPT','Staging/setup','Electricity (VECO)','Water','Internet','Condo dues','Other'].forEach(function(o){s.appendChild(el('option',{value:o},[o]));});return s;})();
-    var amountInp=el('input',{name:'amount',type:'number',step:'1',placeholder:'0'});
+    var amountInp=el('input',{name:'amount',type:'number',step:'1',placeholder:'0'}); amountInp.addEventListener('input',function(){ if(propSel.value==='__split') updSplit(); });
 
     form.appendChild(el('div',{class:'field'},[el('label',{},['Property']),propSel]));
+    form.appendChild(splitBox);
     form.appendChild(el('div',{class:'field'},[el('label',{},['Category']),categorySel]));
     form.appendChild(el('div',{class:'field'},[el('label',{},['Item']),el('input',{name:'item',placeholder:'e.g. Shampoo',list:'toiletry-items'})]));
     form.appendChild(el('datalist',{id:'toiletry-items'},TOILETRY_ITEMS.map(function(v){return el('option',{value:v});})));
