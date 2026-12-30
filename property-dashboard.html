@@ -1393,7 +1393,7 @@ body.role-ops .fin{display:none!important}
     });
     Object.keys(supplies||{}).forEach(function(pid){ var low=(supplies[pid]||[]).filter(function(x){return Number(x.qty)<=Number(x.min||0);}); if(low.length && props.some(function(p){return p.id===pid;})) items.push({type:'supplies', tone:'amber', text:'Low supplies at '+propShort(pid)+': '+low.map(function(x){return x.name;}).join(', ')}); });
     bookings.filter(function(b){return b.source==='block' && !Number(b.amount) && b.checkOut>=addDays(today(),-14);}).slice(0,4).forEach(function(b){ items.push({type:'booking', tone:'amber', text:'Direct booking from blocked dates: '+b.guest+' at '+propShort(b.propertyId)+' ('+niceDay(b.checkIn)+' \u2192 '+niceDay(b.checkOut)+') \u2014 add the amount so owner reports are right'}); });
-    var stLow=(stockroom||[]).filter(function(x){return Number(x.qty)<=Number(x.min||0);}); if(stLow.length) items.push({type:'supplies', tone:'amber', text:'Stockroom running low: '+stLow.map(function(x){return x.name+' ('+x.qty+')';}).join(', ')+' \u2014 time to buy'});
+    var stLow=(stockroom||[]).filter(function(x){return Number(x.qty)<=Number(x.min||0);}); if(stLow.length) items.push({type:'supplies', tone:'amber', text:'Stockroom running low: '+stLow.map(function(x){return x.name+' ('+qtyText(x)+')';}).join(', ')+' \u2014 time to buy'});
     bookings.filter(function(b){return Number(b.deposit)>0 && !b.depositReturned && b.checkOut>=addDays(today(),-3) && b.checkOut<=addDays(today(),1);}).forEach(function(b){ items.push({type:'booking', tone:'amber', text:(b.checkOut===today()?'Today':b.checkOut<today()?'Overdue':'Tomorrow')+': return '+peso0(b.deposit)+' deposit \u2014 '+propShort(b.propertyId)+(b.guest?' ('+String(b.guest).split(' ')[0]+')':'')+(b.etd?' at '+fmtEta(b.etd):'')}); });
     extraJobsBetween(today(),addDays(today(),2)).filter(function(x){return !cleaningDone[x.id];}).forEach(function(x){ items.push({type:'extra', tone:'amber', text:(x.date===today()?'Today':'Tomorrow')+': '+x.type+' at '+propShort(x.propertyId)+' \u2014 '+(cleaners[x.personIndex]||'unassigned')}); });
     try{ if(!isOps() && new Date(today()+'T00:00:00').getDay()===6){ var lw=addDays(saturdayOnOrBefore(today()),-7), due=computePayroll(lw).filter(function(p){return p.pay>0 && !paidRecord(lw,p.name);}); if(due.length) items.push({type:'paycheck', tone:'amber', text:'Payday today: '+due.map(function(p){return p.name+' '+peso0(p.pay);}).join(' \u00b7 ')}); } }catch(e){}
@@ -2684,7 +2684,7 @@ body.role-ops .fin{display:none!important}
     panel.appendChild(box);
   }
   function renderExpenses(panel){
-    ensureTrashBagSizes();
+    ensureTrashBagSizes(); ensureLiterItems();
     panel.appendChild(el('div',{class:'section-title'},['Expenses']));
     renderCleanerExpenses(panel);
     renderAssignCleaningExpenses(panel);
@@ -2700,11 +2700,11 @@ body.role-ops .fin{display:none!important}
       var date=form.querySelector('[name=date]').value;
       var note=form.querySelector('[name=note]').value.trim();
       if(stockChk.checked){
-        var sname=(stockSel.value==='__new'?(item||''):stockSel.value).trim(), sq=Math.round(Number(stockQty.value)||0);
+        var sname=(stockSel.value==='__new'?(item||''):stockSel.value).trim(), sq=Number(stockQty.value)||0;
         if(!sname){ alert('Type the item name (e.g. Tissue).'); return; } if(sq<=0){ stockQty.focus(); alert('Enter how many pieces are in this batch.'); return; }
         addStockBatch(sname,sq,actualCost||amount,{date:date||today(),own:ownExpense,receipt:hasReceipt,note:note});
         save('stockroom',stockroom); save('supplyLog',supplyLog); form.reset(); stockBox.style.display='none'; render();
-        try{ toast(sq+' '+sname+' added to the stockroom \u2014 '+fmt2((Number(actualCost||amount)||0)/sq)+' each'); }catch(e){}
+        try{ var li2=isLiter(stockItem(sname)); toast(sq+(li2?' L ':' ')+sname+' added to the stockroom \u2014 '+fmt2((Number(actualCost||amount)||0)/sq)+(li2?' per liter':' each')); }catch(e){}
         return;
       }
       if(!propertyId||!category||!date)return;
@@ -2735,9 +2735,10 @@ body.role-ops .fin{display:none!important}
     function updSplit(){ var n=[].filter.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){return c.checked;}).length, t=Number(form.querySelector('[name=amount]').value)||0; splitInfo.textContent=n?(n+' units'+(t?' \u00b7 about '+fmt(Math.floor(t/n))+' each':'')+'. Enter the TOTAL amount below.'):'No units ticked.'; }
     propSel.addEventListener('change',function(){ splitBox.style.display=propSel.value==='__split'?'block':'none'; updSplit(); });
     var stockChk=el('input',{type:'checkbox',style:'width:18px;height:18px;min-height:auto'});
-    var stockSel=el('select',{},[el('option',{value:'__new'},['New item (use the Item name)'])].concat((stockroom||[]).map(function(x){ return el('option',{value:x.name},[x.name+' ('+x.qty+' in stock)']); })));
-    var stockQty=el('input',{type:'number',min:'1',placeholder:'e.g. 48'});
-    var stockOpts=el('div',{style:'display:none;margin-top:8px'},[el('div',{class:'field'},[el('label',{},['Stockroom item']),stockSel]),el('div',{class:'field'},[el('label',{},['Pieces in this batch']),stockQty]),
+    var stockSel=el('select',{},[el('option',{value:'__new'},['New item (use the Item name)'])].concat((stockroom||[]).map(function(x){ return el('option',{value:x.name},[x.name+' ('+qtyText(x)+' in stock)']); })));
+    stockSel.addEventListener('change',function(){ var li=isLiter(stockItem(stockSel.value)); stockQtyLbl.textContent=li?'Liters in this batch':'Pieces in this batch'; stockQty.placeholder=li?'e.g. 3.8':'e.g. 48'; });
+    var stockQty=el('input',{type:'number',min:'0',step:'0.01',placeholder:'e.g. 48'}); var stockQtyLbl=el('label',{},['Pieces in this batch']);
+    var stockOpts=el('div',{style:'display:none;margin-top:8px'},[el('div',{class:'field'},[el('label',{},['Stockroom item']),stockSel]),el('div',{class:'field'},[stockQtyLbl,stockQty]),
       el('div',{style:'font-size:12px;color:var(--ink-soft)'},['Not charged to any unit yet. Each unit is charged when cleaners take pieces there (price per piece = amount \u00f7 pieces).'])]);
     var stockBox=el('div',{class:'field',style:'display:none;flex:1 1 100%;background:var(--accent-l);border-radius:10px;padding:10px'},[el('label',{style:'display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink);font-weight:500'},[stockChk,'\uD83D\uDCE6 Batch order for the stockroom']),stockOpts]);
     stockChk.addEventListener('change',function(){ stockOpts.style.display=stockChk.checked?'block':'none'; propSel.closest('.field').style.display=stockChk.checked?'none':''; splitBox.style.display=(!stockChk.checked&&propSel.value==='__split')?'block':'none'; });
@@ -4143,8 +4144,19 @@ body.role-ops .fin{display:none!important}
   var SUPPLY_TEMPLATE=[['Toilet paper',4,2],['Shampoo',2,1],['Body wash / soap',2,1],['Toothbrush & paste kits',4,2],['Coffee & sugar sachets',10,4],['Drinking water (gallon)',2,1],['Trash bags',10,4],['Dishwashing liquid',1,1],['Bath towels',4,2],['Bed sheet sets',2,1]];
   var supplyProp='';
   var supplyView='stock', logUnit='', logMonth='';
-  var STOCK_TEMPLATE=[['Toilet paper',40,12],['Shampoo',20,6],['Body wash / soap',20,6],['Toothbrush & paste kits',30,10],['Coffee & sugar sachets',100,30],['Drinking water (gallon)',10,4],['Trash bags \u2014 Small',50,15],['Trash bags \u2014 Medium',50,15],['Trash bags \u2014 Large',50,15],['Trash bags \u2014 XL',30,10],['Dishwashing liquid',6,2]];
+  var STOCK_TEMPLATE=[['Toilet paper',40,12],['Shampoo',20,6],['Body wash',0,1],['Hand wash',0,1],['Toothbrush & paste kits',30,10],['Coffee & sugar sachets',100,30],['Drinking water (gallon)',10,4],['Trash bags \u2014 Small',50,15],['Trash bags \u2014 Medium',50,15],['Trash bags \u2014 Large',50,15],['Trash bags \u2014 XL',30,10],['Dishwashing liquid',6,2]];
   function normName(n){ return String(n||'').trim().toLowerCase(); }
+  // items bought by the liter (refilled into bottles): stock in liters, cleaners record refills
+  function isLiter(st){ return !!(st && st.unit==='L'); }
+  function refillMl(st){ return Number(st&&st.refillMl)||250; }
+  function r2(n){ return Math.round(Number(n||0)*100)/100; }
+  function qtyText(st,q){ q=q==null?Number(st.qty||0):q; return isLiter(st)?(r2(q)+' L'):String(q); }
+  function ensureLiterItems(){ if(!stockroom || !stockroom.length || (staffPay&&staffPay.literItems)) return;
+    var bw=stockItem('Body wash / soap'); if(bw){ bw.name='Body wash'; bw.unit='L'; bw.refillMl=bw.refillMl||250; bw.qty=0; bw.min=1; }
+    else if(!stockItem('Body wash')) stockroom.push({id:uid(),name:'Body wash',qty:0,min:1,unit:'L',refillMl:250});
+    else { var b2=stockItem('Body wash'); b2.unit='L'; b2.refillMl=b2.refillMl||250; }
+    var hw=stockItem('Hand wash')||stockItem('Hand soap'); if(hw){ hw.unit='L'; hw.refillMl=hw.refillMl||250; } else stockroom.push({id:uid(),name:'Hand wash',qty:0,min:1,unit:'L',refillMl:250});
+    staffPay.literItems=true; save('stockroom',stockroom); save('staffPay',staffPay); }
   // trash bags come in 4 sizes (added once; an empty old "Trash bags" item is removed)
   function ensureTrashBagSizes(){ if(!stockroom || !stockroom.length || (staffPay&&staffPay.tbSizes)) return;
     var ch=false; ['Small','Medium','Large','XL'].forEach(function(z){ var n='Trash bags \u2014 '+z; if(!stockItem(n)){ stockroom.push({id:uid(),name:n,qty:0,min:z==='XL'?10:15}); ch=true; } });
@@ -4154,21 +4166,22 @@ body.role-ops .fin{display:none!important}
   function logSupply(e){ e.id=uid(); e.at=e.at||new Date().toISOString(); supplyLog.push(e); if(supplyLog.length>1500) supplyLog=supplyLog.slice(-1500); }
   // ---- batch orders: each purchase keeps its quantity and cost per piece ----
   function addStockBatch(name,qty,cost,o){ o=o||{}; var st=stockItem(name); if(!st){ st={id:uid(),name:String(name).slice(0,60),qty:0,min:0}; stockroom.push(st); }
-    qty=Math.round(Number(qty)||0); if(qty<=0) return st; st.qty=Number(st.qty||0)+qty;
+    qty=isLiter(st)?r2(qty):Math.round(Number(qty)||0); if(qty<=0) return st; st.qty=r2(Number(st.qty||0)+qty);
     st.batches=st.batches||[]; cost=Math.abs(Number(cost)||0);
     st.batches.push({id:uid(),date:o.date||today(),qty:qty,left:qty,cost:cost,each:cost?cost/qty:0,own:!!o.own,receipt:!!o.receipt,note:String(o.note||'').slice(0,120)});
-    logSupply({kind:'restock',by:'You',name:st.name,qty:qty,note:cost?('batch '+fmt(cost)+' \u00b7 '+fmt2(cost/qty)+' each'):''});
+    logSupply({kind:'restock',by:'You',name:st.name,qty:qty,note:(isLiter(st)?'liters \u00b7 ':'')+(cost?('batch '+fmt(cost)+' \u00b7 '+fmt2(cost/qty)+(isLiter(st)?' per liter':' each')):'')});
     return st; }
   function fmt2(n){ return '\u20B1'+(Math.round(n*100)/100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}); }
-  function consumeBatches(st,q){ var parts=[]; (st.batches||[]).forEach(function(b){ if(q<=0||b.left<=0) return; var t=Math.min(b.left,q); b.left-=t; q-=t; parts.push({b:b,q:t}); }); if(st.batches) st.batches=st.batches.filter(function(b){ return b.left>0 || b.date>=addDays(today(),-90); }); return parts; }
+  function consumeBatches(st,q){ var parts=[]; (st.batches||[]).forEach(function(b){ if(q<=0.0001||b.left<=0.0001) return; var t=Math.min(b.left,q); b.left=r2(b.left-t); q=r2(q-t); parts.push({b:b,q:t}); }); if(st.batches) st.batches=st.batches.filter(function(b){ return b.left>0 || b.date>=addDays(today(),-90); }); return parts; }
   var stockExpTimer=null; function saveStockExpenses(){ clearTimeout(stockExpTimer); stockExpTimer=setTimeout(function(){ save('expenses',expenses); },400); }
   // cleaner (or you) took items from the stockroom and placed them in a unit
   function applySupplyMove(m){
     (m.items||[]).forEach(function(it){
       var q=Math.max(0,Math.round(Number(it.qty)||0)); if(!q||!it.name) return;
-      var st=stockItem(it.name); if(st){ st.qty=Math.max(0,Number(st.qty||0)-q);
-        var parts=consumeBatches(st,q), amt=0, own=false, rc=false; parts.forEach(function(pt){ amt+=pt.q*pt.b.each; own=own||pt.b.own; rc=rc||pt.b.receipt; });
-        if(amt>0 && m.propertyId){ expenses.push({id:uid(),propertyId:m.propertyId,category:'Toiletries',item:st.name,amount:Math.round(amt),actualCost:null,ownExpense:own,hasReceipt:rc,date:String(m.at||new Date().toISOString()).slice(0,10),note:q+' \u00d7 '+st.name+' from stockroom ('+parts.map(function(pt){return pt.q+' @ '+fmt2(pt.b.each);}).join(', ')+')'+(m.by&&m.by!=='You'?' \u00b7 by '+m.by:''),fromStock:true}); saveStockExpenses(); }
+      var st=stockItem(it.name), lit=isLiter(st), use=lit?r2(q*refillMl(st)/1000):q;
+      if(st){ st.qty=Math.max(0,r2(Number(st.qty||0)-use));
+        var parts=consumeBatches(st,use), amt=0, own=false, rc=false; parts.forEach(function(pt){ amt+=pt.q*pt.b.each; own=own||pt.b.own; rc=rc||pt.b.receipt; });
+        if(amt>0 && m.propertyId){ expenses.push({id:uid(),propertyId:m.propertyId,category:'Toiletries',item:st.name,amount:Math.round(amt),actualCost:null,ownExpense:own,hasReceipt:rc,date:String(m.at||new Date().toISOString()).slice(0,10),note:(lit?q+' refill'+(q>1?'s':'')+' ('+r2(use)+' L) '+st.name:q+' \u00d7 '+st.name)+' from stockroom ('+parts.map(function(pt){return r2(pt.q)+(lit?' L':'')+' @ '+fmt2(pt.b.each)+(lit?'/L':'');}).join(', ')+')'+(m.by&&m.by!=='You'?' \u00b7 by '+m.by:''),fromStock:true}); saveStockExpenses(); }
       }
       var list=supplies[m.propertyId]=supplies[m.propertyId]||[];
       var u=list.filter(function(x){return normName(x.name)===normName(it.name);})[0];
@@ -4177,7 +4190,7 @@ body.role-ops .fin{display:none!important}
     });
   }
   function renderSupplies(panel){
-    ensureTrashBagSizes();
+    ensureTrashBagSizes(); ensureLiterItems();
     panel.appendChild(el('div',{class:'section-title'},['Supplies']));
     if(!props.length){ panel.appendChild(el('div',{class:'empty'},['Add a property first.'])); return; }
     var seg=el('div',{class:'segtabs'});
@@ -4236,20 +4249,25 @@ body.role-ops .fin{display:none!important}
     var box=el('div',{class:'sup'});
     stockroom.forEach(function(x){
       var isLow=Number(x.qty)<=Number(x.min||0);
-      var rI=el('input',{type:'number',min:'1',placeholder:'Qty bought',style:'width:110px'}), rC=el('input',{type:'number',min:'0',placeholder:'Total cost \u20B1',style:'width:120px'});
+      var rI=el('input',{type:'number',min:'0',step:isLiter(x)?'0.01':'1',placeholder:isLiter(x)?'Liters bought':'Qty bought',style:'width:110px'}), rC=el('input',{type:'number',min:'0',placeholder:'Total cost \u20B1',style:'width:120px'});
       var minI=el('input',{type:'number',min:'0',value:x.min||0,style:'width:64px'}); minI.addEventListener('change',function(){ x.min=Number(minI.value||0); save('stockroom',stockroom); render(); });
-      var cI=el('input',{type:'number',min:'0',value:x.qty,style:'width:80px'});
+      var cI=el('input',{type:'number',min:'0',step:isLiter(x)?'0.01':'1',value:x.qty,style:'width:80px'});
+      var uSel=el('select',{style:'width:auto'},[el('option',{value:''},['pieces']),el('option',{value:'L'},['liters (refills)'])]); uSel.value=x.unit||'';
+      var mlI=el('input',{type:'number',min:'10',step:'10',value:refillMl(x),style:'width:70px'});
+      uSel.addEventListener('change',function(){ x.unit=uSel.value||undefined; if(x.unit==='L' && !x.refillMl) x.refillMl=250; save('stockroom',stockroom); render(); });
+      mlI.addEventListener('change',function(){ x.refillMl=Math.max(10,Number(mlI.value)||250); save('stockroom',stockroom); render(); });
       box.appendChild(el('div',{class:'srow'+(isLow?' low':''),style:'flex-wrap:wrap'},[
-        el('div',{class:'nm'},[el('b',{},[x.name]),el('span',{},[isLow?'Low \u2014 alert at '+(x.min||0):'Alert at '+(x.min||0)]),(x.batches||[]).filter(function(b){return b.left>0;}).length?el('span',{style:'display:block;font-size:11.5px;color:var(--ink-soft)'},[(x.batches||[]).filter(function(b){return b.left>0;}).map(function(b){ return niceDay(b.date)+': '+b.left+'/'+b.qty+' left'+(b.each?' \u00b7 '+fmt2(b.each)+' each':''); }).join(' \u00b7 ')]):null]),
-        el('div',{class:'sq mono',style:'font-size:18px;font-weight:600;min-width:48px;text-align:right'},[String(x.qty)]),
+        el('div',{class:'nm'},[el('b',{},[x.name]),el('span',{},[isLow?'Low \u2014 alert at '+(x.min||0):'Alert at '+(x.min||0)]),(x.batches||[]).filter(function(b){return b.left>0;}).length?el('span',{style:'display:block;font-size:11.5px;color:var(--ink-soft)'},[(x.batches||[]).filter(function(b){return b.left>0;}).map(function(b){ return niceDay(b.date)+': '+(isLiter(x)?r2(b.left)+'/'+r2(b.qty)+' L':b.left+'/'+b.qty)+' left'+(b.each?' \u00b7 '+fmt2(b.each)+(isLiter(x)?' per L':' each'):''); }).join(' \u00b7 ')]):null]),
+        el('div',{class:'sq mono',style:'font-size:18px;font-weight:600;min-width:48px;text-align:right'},[qtyText(x)]),
         el('details',{class:'jobs',style:'flex-basis:100%'},[el('summary',{style:'font-size:13px;color:var(--accent)'},['Restock / adjust']),
           el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px'},[
-            rI, rC, el('button',{type:'button',class:'small',onclick:function(){ var q=Math.round(Number(rI.value)||0); if(q<=0) return; addStockBatch(x.name,q,rC.value); save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['+ Add batch']),
+            rI, rC, el('button',{type:'button',class:'small',onclick:function(){ var q=Number(rI.value)||0; if(q<=0) return; addStockBatch(x.name,q,rC.value); save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['+ Add batch']),
           ]),
           el('div',{style:'font-size:11.5px;color:var(--ink-soft);margin-top:4px'},['With a total cost, each unit is charged for what the cleaners take there (Toiletries expense), at this batch\u2019s price per piece.']),
           el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px'},[
-            'Actual count', cI, el('button',{type:'button',class:'small ghost',onclick:function(){ var q=Math.max(0,Math.round(Number(cI.value)||0)); if(q===Number(x.qty)) return; logSupply({kind:'count',by:'You',name:x.name,qty:q-Number(x.qty||0)}); if(q<Number(x.qty||0)) consumeBatches(x,Number(x.qty||0)-q); x.qty=q; save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['Set count']),
+            'Actual count', cI, el('button',{type:'button',class:'small ghost',onclick:function(){ var q=Math.max(0,isLiter(x)?r2(cI.value):Math.round(Number(cI.value)||0)); if(q===Number(x.qty)) return; logSupply({kind:'count',by:'You',name:x.name,qty:q-Number(x.qty||0)}); if(q<Number(x.qty||0)) consumeBatches(x,Number(x.qty||0)-q); x.qty=q; save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['Set count']),
             'Alert at', minI,
+            'Counted in', uSel, isLiter(x)?el('span',{},['1 refill =',mlI,'ml']):null,
             el('button',{type:'button',class:'small ghost',onclick:function(){ if(!confirm('Remove '+x.name+' from the stockroom?')) return; stockroom=stockroom.filter(function(y){return y!==x;}); save('stockroom',stockroom); render(); }},['Remove'])
           ])])
       ]));
@@ -4259,7 +4277,7 @@ body.role-ops .fin{display:none!important}
     panel.appendChild(el('div',{class:'adjform',style:'max-width:560px;margin-top:12px'},[nI,qI,el('button',{type:'button',onclick:function(){ var n=nI.value.trim(); if(!n) return; if(stockItem(n)){ alert(n+' is already in the stockroom.'); return; } stockroom.push({id:uid(),name:n,qty:Number(qI.value||0),min:2}); save('stockroom',stockroom); render(); }},['Add item'])]));
     if(stockroom.length){
       var uS=el('select',{},props.map(function(p){return el('option',{value:p.id},[propShort(p.id)]);}));
-      var iS=el('select',{},stockroom.map(function(x){return el('option',{value:x.name},[x.name+' ('+x.qty+')']);}));
+      var iS=el('select',{},stockroom.map(function(x){return el('option',{value:x.name},[x.name+' ('+qtyText(x)+(isLiter(x)?' \u00b7 enter refills':'')+')']);}));
       var mq=el('input',{type:'number',min:'1',value:'1',style:'width:80px'});
       panel.appendChild(el('details',{class:'paydetails',style:'margin-top:16px;max-width:560px'},[el('summary',{},['Record a move yourself (stockroom \u2192 unit)']),
         el('div',{class:'adjform',style:'margin-top:10px'},[iS,mq,uS,el('button',{type:'button',onclick:function(){ var q=Math.round(Number(mq.value)||0); if(q<=0) return; applySupplyMove({by:'You',propertyId:uS.value,items:[{name:iS.value,qty:q}]}); save('stockroom',stockroom); save('supplies',supplies); save('supplyLog',supplyLog); render(); }},['Move'])])]));
@@ -5471,7 +5489,7 @@ body.role-ops .fin{display:none!important}
     if((maintLog.cleanerMode||'auto')==='auto') mine.forEach(function(pid){ maintTasksFor(pid).forEach(function(t){ if(t.who!=='cleaner'||seenM[pid+'|'+t.id]) return; var st=maintStatus(pid,t); if(st.status==='Overdue') mdue.push({pid:pid,property:propName(pid),task:t.id,name:t.name,tip:t.tip,status:'Overdue',next:st.next||'',pay:maintRate(t.id).pay,freq:freqGroup(t)}); }); });
     mdue.sort(function(a,b){ return String(a.property).localeCompare(String(b.property)) || String(a.next).localeCompare(String(b.next)); });
     var problems=problemsFor(idx);
-    return {role:isMaintSup(idx)?'maintsup':isMaintStaff(idx)?'maintenance':'cleaner', problems:problems, staff:isMaintSup(idx)?cleaners.map(function(n,i){ return isStopped(i)?null:{i:i,name:n,role:(staffInfo(i).role||'Cleaner')}; }).filter(Boolean):[], linenPending:linenPending, name:name, updatedAt:new Date().toISOString(), jobs:jobs, weeks:weeks, year:yr, months:ym, maint:mdue.slice(0,40), maintAll:MAINT_TASKS.filter(function(t){return t.who==='cleaner';}).map(function(t){return {name:t.name,tip:t.tip,every:t.months?((maintenanceIntervals[t.months]||1)*30):maintInterval(t),farm:!!t.farm};}), unitInfo:(function(){ var o={}; mine.forEach(function(id){ var i=unitInfo(id); if(Object.keys(i).length) o[id]={name:propName(id),wifiName:i.wifiName||'',wifiPass:i.wifiPass||'',door:i.door||'',parking:i.parking||'',checkIn:i.checkIn||'',checkOut:i.checkOut||'',address:i.address||'',mapUrl:i.mapUrl||'',trash:i.trash||'',rules:i.rules||'',notes:i.cleanerNotes||'',contacts:(i.contacts||[]).slice(0,8)}; }); return o; })(), units:mine.map(function(id){return {id:id,name:propName(id)};}), allUnits:allUnits, stock:(stockroom||[]).map(function(x){return {name:x.name};}), vapidKey:(staffPay.push&&staffPay.push.connected&&staffPay.push.vapid)||''};
+    return {role:isMaintSup(idx)?'maintsup':isMaintStaff(idx)?'maintenance':'cleaner', problems:problems, staff:isMaintSup(idx)?cleaners.map(function(n,i){ return isStopped(i)?null:{i:i,name:n,role:(staffInfo(i).role||'Cleaner')}; }).filter(Boolean):[], linenPending:linenPending, name:name, updatedAt:new Date().toISOString(), jobs:jobs, weeks:weeks, year:yr, months:ym, maint:mdue.slice(0,40), maintAll:MAINT_TASKS.filter(function(t){return t.who==='cleaner';}).map(function(t){return {name:t.name,tip:t.tip,every:t.months?((maintenanceIntervals[t.months]||1)*30):maintInterval(t),farm:!!t.farm};}), unitInfo:(function(){ var o={}; mine.forEach(function(id){ var i=unitInfo(id); if(Object.keys(i).length) o[id]={name:propName(id),wifiName:i.wifiName||'',wifiPass:i.wifiPass||'',door:i.door||'',parking:i.parking||'',checkIn:i.checkIn||'',checkOut:i.checkOut||'',address:i.address||'',mapUrl:i.mapUrl||'',trash:i.trash||'',rules:i.rules||'',notes:i.cleanerNotes||'',contacts:(i.contacts||[]).slice(0,8)}; }); return o; })(), units:mine.map(function(id){return {id:id,name:propName(id)};}), allUnits:allUnits, stock:(stockroom||[]).map(function(x){return isLiter(x)?{name:x.name,unit:'L',ml:refillMl(x)}:{name:x.name};}), vapidKey:(staffPay.push&&staffPay.push.connected&&staffPay.push.vapid)||''};
   }
   function problemsFor(idx){
     var budget=650000;
