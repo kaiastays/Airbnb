@@ -1,0 +1,13 @@
+{
+  "name": "KAIA Fix",
+  "short_name": "KAIA Fix",
+  "start_url": "maintenance.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FBFBFA",
+  "theme_color": "#3E6259",
+  "icons": [
+    { "src": "kaia-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "kaia-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

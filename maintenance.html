@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Maintenance — KAIA Property Management</title>
+<meta name="theme-color" content="#FBFBFA">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/12.15.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.15.0/firebase-messaging-compat.js"></script>
+<link rel="manifest" href="maintenance-manifest.json">
+<link rel="apple-touch-icon" href="kaia-icon-192.png">
+<link rel="icon" href="kaia-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="KAIA Jobs">
+<style>
+  :root{ --paper:#FBFBFA; --card:#FFFFFF; --ink:#1C1C1A; --soft:#6E6E68; --line:#E7E6E1; --line2:#F1F0EC;
+    --accent:#3E6259; --accent-l:#E7EFEC; --amber:#9A6B1E; --amber-l:#F7F0E2; --rust:#9C4A3C; --rust-l:#F7ECE9; --green:#3E6259; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+  #app{max-width:560px;margin:0 auto;padding:16px 16px calc(90px + env(safe-area-inset-bottom))}
+  h1{font-size:22px;margin:4px 0 2px;font-weight:600;letter-spacing:-.01em}
+  .brand{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+  .sub{font-size:13px;color:var(--soft)}
+  .mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+  button{font:inherit;font-weight:500;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:#fff;min-height:46px;padding:10px 16px;cursor:pointer}
+  button.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+  button:disabled{opacity:.5}
+  select,textarea,input{font:inherit;font-size:16px;width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;color:var(--ink)}
+  textarea{min-height:110px;resize:vertical}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+  .day{font-size:13px;font-weight:600;color:var(--soft);margin:18px 0 8px;text-transform:uppercase;letter-spacing:.06em}
+  .day.today{color:var(--accent)}
+  .job .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .job b{font-size:16px;display:block}
+  .job .k{font-size:13px;color:var(--soft);margin-top:2px}
+  .job .pay{font-family:'JetBrains Mono',monospace;font-weight:600;font-size:16px;white-space:nowrap}
+  .job.done{border-color:var(--accent);background:linear-gradient(0deg,rgba(62,98,89,.05),rgba(62,98,89,.05)),#fff}
+  .badge{display:inline-block;font-size:11.5px;font-weight:600;border-radius:6px;padding:2px 7px;margin-top:6px}
+  .badge.sd{color:var(--amber);background:var(--amber-l)}
+  .badge.ok{color:var(--green);background:var(--accent-l)}
+  .acts{display:flex;gap:8px;margin-top:12px}
+  .acts button{flex:1}
+  .big{font-family:'JetBrains Mono',monospace;font-size:34px;font-weight:600;letter-spacing:-.02em;margin:4px 0}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line2);font-size:14px}
+  .row:first-child{border-top:none}
+  .note{font-size:12.5px;color:var(--soft);line-height:1.5}
+  .empty{text-align:center;color:var(--soft);padding:30px 10px;font-size:14px}
+  .nav{position:fixed;left:0;right:0;bottom:0;background:rgba(251,251,250,.97);backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .nav button{flex:1;min-width:0;background:transparent;border:none;color:var(--soft);font-size:12px;min-height:54px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px}
+  .nav button.on{color:var(--accent);font-weight:600}
+  .nav svg{width:22px;height:22px}
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:10}
+  .ordhead{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--accent);font-weight:600;margin:-2px 0 8px}
+  .ordhead a{color:var(--soft);font-weight:500;text-decoration:none}
+  .ordn{flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;margin-top:1px}
+  .mv{display:flex;gap:8px;margin-top:10px}.mv button{flex:1;min-height:38px;font-size:13px;padding:6px}
+  .gcard{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+  .gcard>summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:600;font-size:15.5px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .gcard>summary::-webkit-details-marker{display:none}
+  .gcard>summary:after{content:'+';font-size:20px;color:var(--soft);font-weight:400}
+  .gcard[open]>summary:after{content:'\2212'}
+  .gbody{padding:0 16px 14px;font-size:14.5px;line-height:1.6}
+  .gbody p{margin:0 0 10px}.gbody ul{margin:0 0 10px;padding-left:20px}.gbody li{margin-bottom:4px}
+  .hl{background:var(--accent-l);border-radius:10px;padding:10px 12px;margin:8px 0 12px;font-size:14px}
+  .warn{background:var(--amber-l);border-radius:10px;padding:10px 12px;margin:8px 0 12px;font-size:14px;color:#5a4415}
+  .stars{font-size:18px;letter-spacing:2px;color:#C99A2E}
+  .ck{display:flex;gap:12px;align-items:flex-start;padding:10px 2px;border-top:1px solid var(--line2);font-size:14.5px;line-height:1.4;cursor:pointer}
+  .ck input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}
+  .ck.on span{color:var(--soft);text-decoration:line-through}
+  .ckh{font-size:12.5px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 2px}
+  .ckbar{height:8px;background:var(--line2);border-radius:5px;overflow:hidden;margin:8px 0 4px}.ckbar i{display:block;height:100%;background:var(--accent)}
+  .gd{background:#F4F7F5;border-radius:10px;padding:8px 10px;margin-top:10px;font-size:13.5px}
+  .gh{font-size:11.5px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+  .gb{display:flex;flex-wrap:wrap;gap:4px 12px}
+  .gn{margin-top:4px;color:#3a3a36;line-height:1.45}
+  .ui{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:13.5px}
+  .ui>summary{cursor:pointer;padding:9px 0;font-weight:600;color:var(--accent);list-style:none}
+  .ui>summary::-webkit-details-marker{display:none}
+  .ui-r{display:flex;gap:10px;padding:5px 0;border-top:1px solid var(--line2)}
+  .ui-l{flex:none;width:96px;color:var(--soft);font-size:12.5px}
+  .ui-v{flex:1;font-weight:500;word-break:break-word}
+  .ui-n{padding:6px 0;border-top:1px solid var(--line2);line-height:1.45}
+  .ui-links{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 10px;border-top:1px solid var(--line2)}
+  .ui-a{display:inline-block;padding:7px 11px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;font-size:13px;background:#fff}
+  .photo-prev{max-width:100%;border-radius:10px;margin-top:10px;display:block}
+  label.f{display:block;font-size:13px;font-weight:500;margin:12px 0 6px}
+  .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
+  .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
+  .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
+  .pupd{margin-top:10px;border-left:2px solid var(--line);padding-left:10px;font-size:12.5px;color:var(--soft);display:flex;flex-direction:column;gap:4px}.pupd b{color:var(--ink);font-weight:600}
+  .pacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.pacts button{flex:1;min-width:120px}
+  .fixform{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+  .ok-line{color:var(--green);font-size:14px;font-weight:500}
+  /* compact layer */
+  #app{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+  h1{font-size:21px;margin:2px 0 0}
+  .card{padding:12px 14px;margin-bottom:8px;border-radius:12px}
+  .day{margin:14px 0 6px}
+  .job b{font-size:15.5px}
+  .acts{margin-top:10px}
+  .row{padding:7px 0}
+  button{min-height:44px}
+  select,textarea,input{padding:10px 12px}
+  .gbody{font-size:14px;line-height:1.55}
+  .gcard>summary{padding:12px 14px;font-size:15px}
+  .ck{padding:8px 2px}
+.kaia-logo{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;line-height:1}.kaia-logo svg{display:block;width:auto}.kaia-sub{font-family:Inter,sans-serif;font-size:9.5px;font-weight:500;letter-spacing:.3em;text-transform:uppercase;color:#6E6E68}
+  .today-date{font-size:13px;color:var(--soft);margin-bottom:2px}
+  .hero{background:var(--accent);color:#fff;border-radius:14px;padding:14px 16px;margin:12px 0 10px}
+  .hero-top{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;gap:10px}
+  .hero-top b{font-size:26px;font-weight:600;margin-right:2px}.hero-top .mono{font-size:17px;font-weight:600}
+  .hero-sub{font-size:13px;opacity:.9;margin-top:4px}
+  .missed{width:100%;background:var(--rust-l);color:var(--rust);border:1px solid #E6C9C2;text-align:left;font-size:14px;margin-bottom:10px;min-height:44px}
+  .seg{display:flex;gap:4px;background:var(--line2);border-radius:12px;padding:4px;margin:4px 0 12px;position:sticky;top:0;z-index:3}
+  .seg button{flex:1;white-space:nowrap;background:transparent;border:none;color:var(--soft);min-height:40px;padding:6px 4px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:9px}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .seg button.red{color:var(--rust)}
+  .seg .cnt{background:var(--accent);color:#fff;font-size:11.5px;font-weight:600;border-radius:999px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
+  .seg button.red .cnt{background:var(--rust)}
+  .tychip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:3px 8px;margin-bottom:8px}
+  .t-clean .tychip{background:var(--accent-l);color:var(--accent)}
+  .t-sup .tychip{background:#E8EEF7;color:#2F5584}
+  .t-des .tychip{background:#F6E9F0;color:#8A3F66}
+  .t-ext .tychip{background:var(--amber-l);color:var(--amber)}
+  .job{border-left-width:4px}.t-clean{border-left-color:var(--accent)}.t-sup{border-left-color:#5B82B8}.t-des{border-left-color:#B86E96}.t-ext{border-left-color:#C99A4E}
+  .job.done{opacity:.75}
+  .sec-h{font-size:16px;font-weight:600;margin:14px 0 10px}
+  .bigchoice{width:100%;display:flex;align-items:center;gap:14px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;text-align:left;min-height:76px}
+  .bc-i{font-size:28px;flex:none}.bc-t{flex:1;display:flex;flex-direction:column;gap:2px}.bc-t b{font-size:16px}.bc-t span{font-size:13px;color:var(--soft);font-weight:400}
+  .bc-a{font-size:24px;color:var(--soft)}
+  .back{display:inline-block;color:var(--accent);text-decoration:none;font-size:14px;margin-top:12px}
+  .steps{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:4px 12px}
+  .stp{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line2)}.stp:first-child{border-top:none}
+  .sn{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--accent);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+  .sn.ok{background:var(--accent);color:#fff}
+  .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.st>b{font-size:14px}.st>span{font-size:12.5px;color:var(--soft);line-height:1.45}
+  .phbtn{width:100%;display:flex;align-items:center;gap:10px;background:#fff;color:var(--ink);border:1.5px dashed var(--accent);text-align:left;margin-top:6px;padding:8px 12px}
+  .phbtn.ok{border-style:solid;background:var(--accent-l)}
+  .ph-ic{font-size:20px;width:24px;text-align:center}.phbtn.ok .ph-ic{color:var(--accent);font-weight:700}
+  .ph-t{display:flex;flex-direction:column}.ph-t b{font-size:14px}.ph-t span{font-size:12px;color:var(--soft);font-weight:400}
+  .phrow{display:flex;gap:8px}.phrow>div{flex:1}
+  .phremind{margin-top:10px;font-size:12.5px;color:var(--accent);background:var(--accent-l);border-radius:8px;padding:7px 10px}
+  .pi-list{margin:-2px 0 6px 0;padding:2px 0 4px 10px;border-left:3px solid var(--accent-l)}
+  .pi-d{flex:none;width:52px;display:flex;flex-direction:column;font-size:11px;color:var(--soft);line-height:1.2}.pi-d b{font-size:13px;color:var(--ink);font-weight:600}
+  .payitems{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}
+  .payitems>summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px;padding:4px 0}
+  .pi-day{font-size:11.5px;font-weight:600;color:var(--soft);text-transform:uppercase;letter-spacing:.05em;margin:10px 0 2px}
+  .pi-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px dashed var(--line2);font-size:13.5px}.pi-row:first-child{border-top:none}
+  .pi-ic{width:22px;text-align:center;flex:none}
+  .pi-t{flex:1;min-width:0;display:flex;flex-direction:column}.pi-t b{font-weight:600;font-size:14px}.pi-t span{font-size:12.5px;color:var(--soft)}
+  .mcard{margin-top:14px;border-color:#E3C78F;background:var(--amber-l)}
+  .mcard .ck{border-top-color:rgba(0,0,0,.06)}
+  .mck b{font-size:14.5px}
+  .bell{position:relative;background:#fff;border:1px solid var(--line);border-radius:50%;width:44px;height:44px;min-height:44px;padding:0;font-size:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+  .bell-n{position:absolute;top:-4px;right:-4px;background:#E0413A;color:#fff;font-size:11px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #fff}
+  .bellp{margin:6px 0 12px;padding:12px 14px}
+  .bn{display:flex;gap:10px;padding:10px 6px;border-top:1px solid var(--line2);font-size:14px;line-height:1.4;cursor:pointer;border-radius:8px}
+  .bn.unread{background:#EEF4F1;font-weight:500}
+  .bn-i{font-size:18px;flex:none}.bn-t{display:block;font-size:12px;color:var(--soft);font-weight:400;margin-top:2px}
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">Loading…</div></div>
+<div class="nav" id="nav" style="display:none"></div>
+<script>
+(function(){
+  'use strict';
+  var FIREBASE_CONFIG={
+    apiKey:"AIzaSyBA4qQcF7GKV5fN05JFJWL1_G9i0FKaXw4",
+    authDomain:"airbnb-dashboard-a6590.firebaseapp.com",
+    projectId:"airbnb-dashboard-a6590",
+    storageBucket:"airbnb-dashboard-a6590.firebasestorage.app",
+    messagingSenderId:"857589911303",
+    appId:"1:857589911303:web:309e24e2878e1e2bb0ffa2"
+  };
+  var app=document.getElementById('app'), nav=document.getElementById('nav');
+  var MAINT_APP=/maintenance\.html$/i.test(location.pathname), TOKEN_KEY=MAINT_APP?'kaiaMaintToken':'kaiaCleanerToken';
+  var token=new URLSearchParams(location.search).get('t')||'';
+  try{ if(token) localStorage.setItem(TOKEN_KEY,token); else token=localStorage.getItem(TOKEN_KEY)||''; }catch(e){}
+  if(token && !/[?&]t=/.test(location.search)){ try{ history.replaceState(null,'',location.pathname+'?t='+encodeURIComponent(token)); }catch(e){} }
+  var db=null, data=null, tab='jobs';
+  var doneLocal={}; try{ doneLocal=JSON.parse(localStorage.getItem('kaiaCleanerDone:'+token)||'{}'); }catch(e){}
+
+  function kaiaLogo(h,color,sub){ var w=document.createElement('span'); w.className='kaia-logo'; w.innerHTML='<svg viewBox="-6 -2 326 114" height="'+h+'" fill="none" stroke="'+(color||'#141414')+'" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="KAIA"><path d="M6 6V104"/><path d="M56 6L13 54L58 104"/><path d="M88 104V46L128 10L168 46V104"/><path d="M116 104V88a12 12 0 0 1 24 0V104"/><path d="M197 6V104"/><path d="M227 104V46L267 10L307 46V104"/><rect x="257.5" y="73" width="19" height="31" rx="5" fill="#B95A30" stroke="none"/></svg>'+(sub?'<span class="kaia-sub">'+sub+'</span>':''); return w; }
+  function el(tag,attrs,kids){ var e=document.createElement(tag); attrs=attrs||{};
+    Object.keys(attrs).forEach(function(k){ var v=attrs[k]; if(v==null||v===false) return; if(k==='style') e.style.cssText=v; else if(k.indexOf('on')===0&&typeof v==='function') e.addEventListener(k.slice(2),v); else e.setAttribute(k,v===true?'':v); });
+    (kids||[]).forEach(function(c){ if(c==null||c===false) return; e.appendChild(typeof c==='string'||typeof c==='number'?document.createTextNode(String(c)):c); }); return e; }
+  function peso(n){ return '\u20B1'+Math.round(Number(n)||0).toLocaleString('en-US'); }
+  function todayStr(){ var d=new Date(Date.now()+8*3600000); return d.toISOString().slice(0,10); } // Manila
+  function nice(d,opt){ return new Date(d+'T00:00:00').toLocaleDateString('en-US',opt||{weekday:'long',month:'short',day:'numeric'}); }
+  function toast(t){ var x=el('div',{class:'toast'},[t]); document.body.appendChild(x); setTimeout(function(){x.remove();},2600); }
+  function icon(p){ var s=document.createElement('span'); s.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'; return s.firstChild; }
+  function fail(msg){ app.innerHTML=''; app.appendChild(el('div',{class:'empty'},[msg])); nav.style.display='none'; }
+
+  if(!token){ askForLink(); return; }
+  function askForLink(){
+    app.innerHTML='';
+    var inp=el('input',{placeholder:'Paste the link from your manager'});
+    app.appendChild(el('div',{class:'brand',style:'margin-bottom:8px'},[kaiaLogo(26,'#141414','Property Management')]));
+    app.appendChild(el('h1',{},['Welcome!']));
+    app.appendChild(el('div',{class:'card',style:'margin-top:14px'},[
+      el('div',{class:'note',style:'margin-bottom:10px'},['Paste the link your manager sent you (only needed once on this phone).']), inp,
+      el('button',{type:'button',style:'width:100%;margin-top:10px',onclick:function(){ var m=String(inp.value).match(/[?&]t=([a-z0-9]+)/i); var t2=m?m[1]:String(inp.value).trim(); if(!/^[a-z0-9]{8,40}$/i.test(t2)){ toast('That link doesn\u2019t look right.'); return; } try{ localStorage.setItem(TOKEN_KEY,t2); }catch(e){} location.href=location.pathname+'?t='+t2; }},['Continue'])]));
+  }
+  try{ if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG); db=firebase.firestore(); }catch(e){ fail('Could not connect. Check your internet and reload.'); return; }
+
+  var unsub=null, rendered=false;
+  function load(){
+    // live: her page updates by itself whenever the dashboard changes her schedule
+    if(!unsub && db.collection('cleanerPortal').doc(token).onSnapshot){
+      try{ unsub=db.collection('cleanerPortal').doc(token).onSnapshot(function(d){ handleDoc(d); },function(e){ unsub=null; getOnce(); }); return; }catch(e){ unsub=null; }
+    }
+    getOnce();
+  }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible' && data){ getOnce(); } });
+  function getOnce(){
+    db.collection('cleanerPortal').doc(token).get().then(handleDoc).catch(function(e){ if(!data) fail('Could not load your jobs ('+(e.code||e.message||'error')+'). Check your internet and reload.'); });
+  }
+  function handleDoc(d){ (function(){
+      if(!d.exists){ fail('This link is not active. Ask your manager for a new one.'); return; }
+      data=d.data()||{};
+      if(data.revoked){ fail('This link was replaced. Ask your manager for the new one.'); return; }
+      try{ diffJobs(); }catch(e){}
+      // drop local "done" marks the manager has already received
+      (data.jobs||[]).forEach(function(j){ if(j.done) delete doneLocal[j.id]; });
+      try{ localStorage.setItem('kaiaCleanerDone:'+token, JSON.stringify(doneLocal)); }catch(e){}
+      if(!rendered || tab==='jobs' || tab==='pay'){ rendered=true; render(); }   // don't wipe a form she is filling in
+      if(data.vapidKey && pushSupported() && !window.__swWarm){ window.__swWarm=1; try{ navigator.serviceWorker.register('firebase-messaging-sw.js').catch(function(){}); }catch(e){} } // get it ready early so 'Turn on' is quick
+      if(data.vapidKey && notifOn && 'Notification' in window && Notification.permission==='granted' && !window.__pushReg){ window.__pushReg=1; registerPush(true).catch(function(){}); hookForeground(); }
+    })(); }
+
+  function shrink(file,max,q){ return new Promise(function(res,rej){ var img=new Image(), u=URL.createObjectURL(file);
+    img.onload=function(){ var sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)); var c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc); c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg',q)); };
+    img.onerror=rej; img.src=u; }); }
+  var phLog={}; try{ phLog=JSON.parse(localStorage.getItem('kaiaPh:'+token)||'{}'); }catch(e){}
+  function phCount(key,stage){ return ((phLog[key]||{})[stage])||0; }
+  function photoButton(key,stage,meta,label){
+    var n=phCount(key,stage);
+    var file=el('input',{type:'file',accept:'image/*',capture:'environment',style:'display:none'});
+    var b=el('button',{type:'button',class:'phbtn'+(n?' ok':'')},[el('span',{class:'ph-ic'},[n?'\u2713':'\uD83D\uDCF7']),el('span',{class:'ph-t'},[el('b',{},[label]),el('span',{},[n?(n+' photo'+(n>1?'s':'')+' sent \u00b7 tap to add more'):'Tap to take photo'])])]);
+    b.addEventListener('click',function(){ file.click(); });
+    file.addEventListener('change',function(){ var f=file.files[0]; if(!f) return; b.disabled=true; b.querySelector('.ph-t span').textContent='Sending\u2026';
+      shrink(f,1100,0.6).then(function(photo){
+        var r={kind:'issue',photoStage:stage,propertyId:meta.pid||'',text:(stage==='before'?'Before':'After')+' photo \u2014 '+meta.label,photo:photo};
+        if(meta.bookingId) r.bookingId=meta.bookingId; if(meta.maintTask) r.maintTask=meta.maintTask;
+        return sendReport(r);
+      }).then(function(){ phLog[key]=phLog[key]||{}; phLog[key][stage]=(phLog[key][stage]||0)+1; phLog[key].at=todayStr(); try{ localStorage.setItem('kaiaPh:'+token,JSON.stringify(phLog)); }catch(e){} toast((stage==='before'?'Before':'After')+' photo sent \u2713'); var nn=phCount(key,stage); b.disabled=false; b.classList.add('ok'); b.querySelector('.ph-ic').textContent='\u2713'; b.querySelector('.ph-t span').textContent=nn+' photo'+(nn>1?'s':'')+' sent \u00b7 tap to add more'; var sn=b.closest('.stp'); if(sn){ var c1=sn.querySelector('.sn'); if(c1){ c1.classList.add('ok'); c1.textContent='\u2713'; } } })
+      .catch(function(){ b.disabled=false; b.querySelector('.ph-t span').textContent=n?(n+' photo'+(n>1?'s':'')+' sent'):'Tap to take photo'; toast('Could not send \u2014 check your internet and try again.'); }); });
+    return el('div',{},[b,file]);
+  }
+  // ---- Facebook-style notification list (works even without phone notifications) ----
+  var notifs=[]; try{ notifs=JSON.parse(localStorage.getItem('kaiaNotifs:'+token)||'[]'); }catch(e){}
+  var bellOpen=false;
+  function jobLabel(j){ var k=j.kind==='clean'?'Cleaning':j.kind==='sup'?'Guest check-in':j.kind==='design'?'Room design':(j.type||'Extra job'); return k+' \u00b7 '+String(j.property||'').split(' | ')[0]; }
+  function saveNotifs(){ try{ localStorage.setItem('kaiaNotifs:'+token,JSON.stringify(notifs)); var u=notifs.filter(function(n){return !n.read;}).length; if(navigator.setAppBadge){ (u?navigator.setAppBadge(u):navigator.clearAppBadge()).catch(function(){}); } if(window.caches) caches.open('kaia-badge').then(function(c){ return c.put('n',new Response(String(u))); }).catch(function(){}); }catch(e){} }
+  function diffJobs(){
+    var t=todayStr(), cur={};
+    (data.jobs||[]).forEach(function(j){ if(j.date>=t) cur[j.id+'|'+j.kind]={d:j.date,l:jobLabel(j)}; });
+    (data.problems||[]).forEach(function(p){ if(p.status!=='fixed') cur['p|'+p.id]={d:'p',l:(p.priority==='urgent'?'\u26a1 Urgent \u2014 ':'')+String(p.property).split(' | ')[0]+': '+String(p.text||'').slice(0,60)}; });
+    var prev=null; try{ prev=JSON.parse(localStorage.getItem('kaiaSeen:'+token)||'null'); }catch(e){}
+    if(prev){
+      var add=[];
+      Object.keys(cur).forEach(function(k){ var c=cur[k], p=prev[k];
+        if(!p && k.indexOf('p|')===0) add.push({t:'prob',txt:'New problem to fix: '+c.l});
+        else if(k.indexOf('p|')===0) return;
+        else if(!p) add.push({t:'new',txt:'New job: '+c.l+' \u2014 '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})});
+        else if(p.d!==c.d) add.push({t:'move',txt:'Date changed: '+c.l+' \u2014 now '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})+' (was '+nice(p.d,{month:'short',day:'numeric'})+')'}); });
+      Object.keys(prev).forEach(function(k){ var p=prev[k]; if(k!=='__pay' && k.indexOf('p|')!==0 && !cur[k] && p && p.d>=t) add.push({t:'gone',txt:'Cancelled: '+p.l+' \u2014 '+nice(p.d,{weekday:'short',month:'short',day:'numeric'})}); });
+      var pay=data.weeks&&data.weeks[0]?data.weeks[0].total:0;
+      if(prev.__pay!==undefined && pay>prev.__pay) add.push({t:'pay',txt:'Your pay this week is now '+peso(pay)});
+      add.forEach(function(a){ a.at=new Date().toISOString(); a.read=false; notifs.unshift(a); });
+      notifs=notifs.slice(0,40);
+    }
+    cur.__pay=data.weeks&&data.weeks[0]?data.weeks[0].total:0;
+    try{ localStorage.setItem('kaiaSeen:'+token,JSON.stringify(cur)); }catch(e){}
+    saveNotifs();
+  }
+  function bellButton(){
+    var unread=notifs.filter(function(n){return !n.read;}).length;
+    return el('button',{type:'button',class:'bell',title:'Notifications',onclick:function(){ bellOpen=!bellOpen; if(!bellOpen){ notifs.forEach(function(n){n.read=true;}); saveNotifs(); } render(); }},['\uD83D\uDD14',unread?el('span',{class:'bell-n'},[unread>9?'9+':String(unread)]):null]);
+  }
+  function timeAgo(iso){ var m=Math.round((Date.now()-new Date(iso).getTime())/60000); if(m<1) return 'just now'; if(m<60) return m+' min ago'; var h=Math.round(m/60); if(h<24) return h+' hr'+(h>1?'s':'')+' ago'; var d=Math.round(h/24); return d+' day'+(d>1?'s':'')+' ago'; }
+  function bellPanel(){
+    var c=el('div',{class:'card bellp'});
+    c.appendChild(el('div',{style:'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'},[el('b',{style:'font-size:16px'},['Notifications']),el('a',{href:'#',style:'color:var(--accent);text-decoration:none;font-size:13px',onclick:function(ev){ ev.preventDefault(); notifs.forEach(function(n){n.read=true;}); bellOpen=false; saveNotifs(); render(); }},['Mark all as read'])]));
+    if(!notifs.length) c.appendChild(el('div',{class:'note'},[isMaint()?'No updates yet. New problems to fix will show here.':'No updates yet. New jobs, date changes and cancellations will show here.']));
+    var IC={'prob':'\uD83D\uDD27','new':'\uD83C\uDD95','move':'\uD83D\uDCC5','gone':'\u274C','pay':'\uD83D\uDCB0'};
+    notifs.slice(0,20).forEach(function(n){ c.appendChild(el('div',{class:'bn'+(n.read?'':' unread'),onclick:function(){ n.read=true; bellOpen=false; tab=n.t==='pay'?'pay':'jobs'; saveNotifs(); render(); window.scrollTo(0,0); }},[el('span',{class:'bn-i'},[IC[n.t]||'\u2022']),el('span',{style:'flex:1'},[n.txt,el('span',{class:'bn-t'},[timeAgo(n.at)])])])); });
+    return c;
+  }
+  function sendReport(r){
+    r.at=new Date().toISOString(); r.name=data.name||''; r.imported=false; r.hasPhoto=!!r.photo;
+    if(!r.photo) delete r.photo;
+    return db.collection('cleanerPortal').doc(token).collection('reports').add(r);
+  }
+
+  function render(){
+    app.innerHTML='';
+    var first=String(data.name||'').split(' ')[0];
+    app.appendChild(el('div',{class:'brand',style:'margin-bottom:8px;display:flex;justify-content:space-between;align-items:center'},[kaiaLogo(26,'#141414','Property Management'),bellButton()]));
+    app.appendChild(el('h1',{},['Hi'+(first?' '+first:'')+'!']));
+    app.appendChild(el('div',{class:'today-date'},[nice(todayStr(),{weekday:'long',month:'long',day:'numeric'})]));
+    app.appendChild(el('div',{class:'sub'},[el('a',{href:'#',style:'float:right;color:var(--accent);text-decoration:none',onclick:function(ev){ ev.preventDefault(); getOnce(); toast('Refreshed'); }},['\u21bb Refresh']),'Updated '+(data.updatedAt?new Date(data.updatedAt).toLocaleString('en-PH',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'')]));
+    if(bellOpen) app.appendChild(bellPanel());
+    if(tab==='supplies'){ tab='report'; repView='supplies'; }
+    if(isMaint()){ if(tab==='jobs') renderMaintJobs(); else if(tab==='pay') renderPay(); else if(tab==='guide') renderMaintUnits(); else renderReportHub(); }
+    else if(tab==='jobs') renderJobs(); else if(tab==='pay') renderPay(); else if(tab==='guide') renderGuide(); else renderReportHub();
+    nav.innerHTML=''; nav.style.display='flex';
+    var NAVT=[['jobs','My jobs','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],['report','Report','<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'],['pay','My pay','<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'],['guide','Guide','<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>']];
+    if(isMaint()){ NAVT[0]=['jobs','To fix','<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>']; NAVT[3]=['guide','Units',NAVT[3][2]]; }
+    NAVT.forEach(function(t){
+      nav.appendChild(el('button',{class:tab===t[0]?'on':'',onclick:function(){ tab=t[0]; render(); window.scrollTo(0,0); }},[icon(t[2]),t[1]]));
+    });
+  }
+
+  // ---- push notifications ----
+  var isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  var standalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true;
+  function pushSupported(){ return 'Notification' in window && 'serviceWorker' in navigator && window.firebase && firebase.messaging; }
+  var notifOn=false; try{ notifOn=localStorage.getItem('kaiaCleanerPush:'+token)==='1'; }catch(e){}
+  var pushStage=function(){};
+  function withTimeout(pr,ms,msg){ return new Promise(function(res,rej){ var t=setTimeout(function(){ rej(new Error(msg)); },ms); pr.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); }); }); }
+  function registerPush(silent){
+    if(!data||!data.vapidKey||!pushSupported()) return Promise.reject(new Error('unsupported'));
+    var reg0;
+    pushStage('Preparing\u2026');
+    return withTimeout(navigator.serviceWorker.register('firebase-messaging-sw.js'),20000,'slowsw').then(function(reg){
+      reg0=reg;
+      if(Notification.permission==='granted') return 'granted';
+      if(silent) return Notification.permission;
+      pushStage('Tap Allow on the popup\u2026');
+      return withTimeout(Promise.resolve(Notification.requestPermission()),60000,'noprompt');
+    }).then(function(perm){
+      if(perm!=='granted') throw new Error(perm==='denied'?'blocked':'notallowed');
+      pushStage('Connecting\u2026');
+      return withTimeout(navigator.serviceWorker.ready,20000,'slowsw');
+    }).then(function(){
+      return withTimeout(firebase.messaging().getToken({vapidKey:data.vapidKey, serviceWorkerRegistration:reg0}),30000,'slowtoken');
+    }).then(function(fcm){
+      if(!fcm) throw new Error('notoken');
+      pushStage('Saving\u2026');
+      return withTimeout(db.collection('cleanerPortal').doc(token).collection('devices').doc(fcm).set({token:fcm,at:new Date().toISOString(),ua:navigator.userAgent.slice(0,120)}),20000,'slowsave').then(function(){
+        notifOn=true; try{ localStorage.setItem('kaiaCleanerPush:'+token,'1'); }catch(e){}
+      });
+    });
+  }
+  var PUSH_ERR={blocked:'Notifications are blocked. Open your phone Settings \u2192 Apps \u2192 Chrome (or KAIA Jobs) \u2192 Notifications \u2192 allow, then try again.',
+    notallowed:'You didn\u2019t tap Allow. Tap the button again and choose Allow.',
+    noprompt:'The Allow popup didn\u2019t show. Look for a small bell \uD83D\uDD14 or lock \uD83D\uDD12 in the address bar, tap it and allow notifications, then tap the button again.',
+    slowsw:'Your internet is slow right now. Try again on Wi-Fi.',
+    slowtoken:'Google took too long to answer. Check your internet and tap the button again.',
+    slowsave:'Could not save \u2014 check your internet and try again.',
+    notoken:'Google did not give a notification ID. Try again in a minute.'};
+  var fgHooked=false;
+  function hookForeground(){ if(fgHooked||!pushSupported()) return; fgHooked=true; try{ firebase.messaging().onMessage(function(p){ var n=(p&&p.notification)||{}; toast((n.title||'New job')+(n.body?' \u2014 '+n.body.split('\n')[0]:'')); setTimeout(load,1500); }); }catch(e){} }
+  function notifCard(){
+    if(!data.vapidKey) return null;
+    if(notifOn && 'Notification' in window && Notification.permission==='granted'){ hookForeground(); return el('div',{class:'note',style:'margin:10px 0 0'},['\uD83D\uDD14 Job notifications are on']); }
+    var c=el('div',{class:'card',style:'margin-top:14px;border-color:var(--accent);background:var(--accent-l)'});
+    c.appendChild(el('div',{style:'font-weight:600;margin-bottom:4px;font-size:16px'},['\uD83D\uDD14 Get alerts like Messenger']));
+    if(isIOS && !standalone){
+      c.appendChild(el('div',{class:'note',style:'color:var(--ink)'},['On iPhone: tap the Share button ',el('b',{},['\u2191']),' at the bottom of Safari \u2192 ',el('b',{},['Add to Home Screen']),' \u2192 Add. Then open ',el('b',{},['KAIA Jobs']),' from your home screen and tap \u201cTurn on notifications\u201d there.']));
+      return c;
+    }
+    if(!pushSupported()){ c.appendChild(el('div',{class:'note'},['This browser can\u2019t show notifications. Open this link in Chrome (Android) or add it to your Home Screen (iPhone).'])); return c; }
+    if('Notification' in window && Notification.permission==='denied'){ c.appendChild(el('div',{class:'note',style:'color:var(--rust)'},['Notifications are blocked for this page. Allow them in your phone\u2019s Settings (for Chrome or KAIA Jobs), then reload.'])); return c; }
+    c.appendChild(el('div',{class:'note',style:'color:var(--ink);margin-bottom:10px'},['One tap: your phone will ding when a new job is added or a date changes, and at 6 PM for tomorrow\u2019s jobs. Tap the button, then tap ',el('b',{},['Allow']),'.']));
+    var b=el('button',{type:'button',style:'width:100%'},['Turn on notifications']);
+    b.addEventListener('click',function(){ b.disabled=true; b.textContent='Turning on\u2026';
+      pushStage=function(t){ b.textContent=t; }; registerPush(false).then(function(){ pushStage=function(){}; toast('Notifications are on!'); render(); }).catch(function(e){ pushStage=function(){}; b.disabled=false; b.textContent='Try again'; var m=PUSH_ERR[e.message]||('Could not turn on: '+(e.message||e)); errBox.textContent=m; errBox.style.display='block'; });
+    });
+    c.appendChild(b);
+    var errBox=el('div',{class:'note',style:'display:none;color:var(--rust);margin-top:8px'}); c.appendChild(errBox);
+    return c;
+  }
+  var maintSent={}; try{ maintSent=JSON.parse(localStorage.getItem('kaiaMaint:'+token)||'{}'); }catch(e){}
+  function maintCard(){
+    var t=todayStr();
+    var all=(data.maint||[]).filter(function(m){ return m.status!=='Not recorded'; });
+    var doneNow=function(m){ return maintSent[m.pid+'|'+m.task]===t; };
+    // done on an earlier day: hide until the dashboard sends the next due date
+    all=all.filter(function(m){ var d=maintSent[m.pid+'|'+m.task]; return !(d && d<t && (m.status!=='Scheduled' || d>=addDays(m.next,-7))); });
+    if(!all.length) return null;
+    var c=el('div',{class:'card mcard'});
+    var left=all.filter(function(m){return !doneNow(m);}).length;
+    var head=el('div',{style:'font-weight:600;margin-bottom:2px'},['\uD83D\uDD27 Maintenance checklist ('+left+' to do)']);
+    c.appendChild(head);
+    c.appendChild(el('div',{class:'note',style:'margin-bottom:4px'},['Tick each one when you finish it. It is recorded right away.']));
+    function updHead(){ left=all.filter(function(m){return !doneNow(m);}).length; head.textContent='\uD83D\uDD27 Maintenance checklist ('+(left?left+' to do':'all done \u2713')+')'; }
+    var byU={}; all.forEach(function(m){ (byU[m.property]=byU[m.property]||[]).push(m); });
+    Object.keys(byU).sort().forEach(function(u){
+      c.appendChild(el('div',{class:'ckh'},[u.split(' | ')[0]]));
+      byU[u].forEach(function(m){
+        var needPh=/grease/i.test(m.task+' '+m.name), pkey='m:'+m.pid+'|'+m.task+'|'+t;
+        var box=el('input',{type:'checkbox'}); box.checked=doneNow(m);
+        var when=m.status==='Scheduled'?(m.next<=t?(m.next<t?'scheduled '+nice(m.next,{month:'short',day:'numeric'})+' \u2014 not done yet':'scheduled today'):'scheduled '+nice(m.next,{weekday:'short',month:'short',day:'numeric'})):'overdue';
+        var sub=el('span',{class:'note',style:'display:block'},[(m.freq?m.freq+' \u00b7 ':'')+when+(m.pay?' \u00b7 '+peso(m.pay):'')+(m.note?' \u00b7 '+m.note:'')]);
+        var lbl=el('label',{class:'ck mck'+(box.checked?' on':'')},[box,el('span',{style:'flex:1;min-width:0'},[el('b',{style:'font-weight:500;display:block'},[m.name]),sub])]);
+        var tip=el('details',{style:'font-size:12.5px;margin:-4px 0 4px 34px'},[el('summary',{style:'cursor:pointer;color:var(--accent)'},['How']),el('div',{class:'note',style:'margin-top:4px'},[m.tip])]);
+        var wrap=el('div',{},[lbl,tip]);
+        if(needPh && !box.checked){ var meta={pid:m.pid,maintTask:m.task,label:m.name+' \u00b7 '+String(m.property).split(' | ')[0]};
+          wrap.appendChild(el('div',{style:'margin:0 0 8px 34px'},[el('div',{class:'note',style:'color:var(--ink);margin-bottom:2px'},['\uD83D\uDCF7 Photo BEFORE you open the trap, and AFTER it is clean and closed.']),el('div',{class:'phrow'},[photoButton(pkey,'before',meta,'Before'),photoButton(pkey,'after',meta,'After')])])); }
+        box.addEventListener('change',function(){
+          if(!box.checked){ box.checked=true; toast('Already recorded. Tell your manager if it was a mistake.'); return; }
+          if(needPh){ var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE'); if(!phCount(pkey,'after')) miss.push('AFTER'); if(miss.length && !confirm('Grease trap: please send '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0]+' photo')+' first.\n\nRecord as done anyway?')){ box.checked=false; return; } }
+          box.disabled=true; lbl.classList.add('on'); sub.textContent='Sending\u2026';
+          sendReport({kind:'issue',propertyId:m.pid,text:'Done: '+m.name,maint:{task:m.task,sched:m.sched||''},photo:null}).then(function(){
+            maintSent[m.pid+'|'+m.task]=t; try{ localStorage.setItem('kaiaMaint:'+token,JSON.stringify(maintSent)); }catch(e){}
+            sub.textContent='\u2713 Done today \u2014 recorded'; box.disabled=false; var ph=wrap.querySelector('.phrow'); if(ph) ph.parentNode.remove(); updHead(); toast('Recorded. Thank you!');
+          }).catch(function(){ box.disabled=false; box.checked=false; lbl.classList.remove('on'); sub.textContent=when; toast('Could not send \u2014 check your internet.'); });
+        });
+        c.appendChild(wrap);
+      });
+    });
+    return c;
+  }
+  var linenSent={}; try{ linenSent=JSON.parse(localStorage.getItem('kaiaLinen:'+token)||'{}'); }catch(e){}
+  function linenCard(){
+    var list=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];});
+    if(!list.length) return null;
+    var c=el('div',{class:'card',style:'margin-top:12px;border-color:#9DB5D6;background:#EEF3FA'});
+    c.appendChild(el('div',{style:'font-weight:600;font-size:15px;margin-bottom:2px'},['\uD83D\uDECF Linens to return for laundry ('+list.length+')']));
+    c.appendChild(el('div',{class:'note',style:'margin-bottom:6px'},['Bedsheets, duvet covers, pillow cases, towels and bath mats. Tap when you have brought them all to the laundry. If something is torn or stained, report it in Report \u2192 Problem.']));
+    list.forEach(function(x){
+      var b=el('button',{type:'button',class:'small',style:'flex:none'},['\u2713 Returned']);
+      var row=el('div',{class:'row',style:'align-items:center'},[el('span',{style:'flex:1;min-width:0'},[el('b',{style:'font-weight:500'},[String(x.property).split(' | ')[0]]),el('span',{class:'note',style:'display:block'},[nice(x.date,{weekday:'short',month:'short',day:'numeric'})+' \u00b7 '+(x.txt||(x.qty+' '+(x.size==='double'?'double':'queen')+' set'+(x.qty>1?'s':'')))])]),b]);
+      b.addEventListener('click',function(){ b.disabled=true; b.textContent='\u2026';
+        sendReport({kind:'issue',linenReturn:true,bookingId:x.id,propertyId:'',text:'Bedsheets returned for laundry'}).then(function(){ linenSent[x.id]=todayStr(); try{ localStorage.setItem('kaiaLinen:'+token,JSON.stringify(linenSent)); }catch(e){} row.remove(); toast('Thank you! Recorded.'); })
+        .catch(function(){ b.disabled=false; b.textContent='\u2713 Returned'; toast('Could not send \u2014 check your internet.'); }); });
+      c.appendChild(row);
+    });
+    return c;
+  }
+  var jobDay='';
+  function renderJobs(){
+    var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ app.appendChild(nc); nc=null; }
+    var t=todayStr(), tm=addDays(t,1);
+    var jobs=(data.jobs||[]).filter(function(j){ return j.date>=t || ((j.kind==='clean'||j.kind==='extra') && !j.done && !doneLocal[j.id] && j.date>=addDays(t,-3)); });
+    var isD=function(j){ return !!(j.done||doneLocal[j.id]); };
+    var grp={missed:jobs.filter(function(j){return j.date<t;}),today:jobs.filter(function(j){return j.date===t;}),tomorrow:jobs.filter(function(j){return j.date===tm;}),later:jobs.filter(function(j){return j.date>tm;})};
+    // today summary
+    var td=grp.today, tdDone=td.filter(isD).length, tdPay=td.reduce(function(a,j){return a+(Number(j.pay)||0);},0);
+    var hero=el('div',{class:'hero'});
+    if(td.length){
+      hero.appendChild(el('div',{class:'hero-top'},[el('span',{},[el('b',{},[String(td.length)]),' job'+(td.length>1?'s':'')+' today']),el('span',{class:'mono'},[peso(tdPay)])]));
+      hero.appendChild(el('div',{class:'ckbar',style:'background:rgba(255,255,255,.25)'},[el('i',{style:'width:'+Math.round(tdDone/td.length*100)+'%;background:#fff'})]));
+      hero.appendChild(el('div',{class:'hero-sub'},[tdDone===td.length?'\u2713 All done for today. Thank you!':tdDone+' of '+td.length+' done'+(grp.tomorrow.length?' \u00b7 '+grp.tomorrow.length+' tomorrow':'')]));
+    } else {
+      hero.appendChild(el('div',{class:'hero-top'},[el('span',{},['No jobs today'])]));
+      var nx=grp.tomorrow[0]||grp.later[0];
+      hero.appendChild(el('div',{class:'hero-sub'},[nx?'Next job: '+nice(nx.date,{weekday:'long',month:'short',day:'numeric'})+' \u00b7 '+String(nx.property).split(' | ')[0]:'Nothing scheduled yet. Enjoy your rest!']));
+    }
+    app.appendChild(hero);
+    var lc0=linenCard(); if(lc0) app.appendChild(lc0);
+    if(grp.missed.length) app.appendChild(el('button',{type:'button',class:'missed',onclick:function(){ jobDay='missed'; render(); }},['\u26a0\ufe0f '+grp.missed.length+' past job'+(grp.missed.length>1?'s':'')+' not marked done \u2014 tap to finish']));
+    // day tabs
+    if(!jobDay || (jobDay==='missed'&&!grp.missed.length)) jobDay='today';
+    var seg=el('div',{class:'seg'});
+    (grp.missed.length?[['missed','Missed']]:[]).concat([['today','Today'],['tomorrow','Tomorrow'],['later','Later']]).forEach(function(x){
+      var n=grp[x[0]].filter(function(j){return !isD(j);}).length;
+      seg.appendChild(el('button',{type:'button',class:(jobDay===x[0]?'on':'')+(x[0]==='missed'?' red':''),onclick:function(){ jobDay=x[0]; render(); }},[x[1],n?el('span',{class:'cnt'},[String(n)]):null]));
+    });
+    app.appendChild(seg);
+    var list=grp[jobDay];
+    if(!list.length) app.appendChild(el('div',{class:'empty'},[jobDay==='today'?'No jobs today.':jobDay==='tomorrow'?'No jobs tomorrow.':'No other jobs scheduled yet.']));
+    var byDay={}; list.forEach(function(j){ (byDay[j.date]=byDay[j.date]||[]).push(j); });
+    var days=Object.keys(byDay).sort();
+    days.forEach(function(d){
+      if(jobDay==='later'||jobDay==='missed'||days.length>1) app.appendChild(el('div',{class:'day'},[nice(d)]));
+      var dl=byDay[d], cl=dl.filter(function(j){return j.kind==='clean';}), other=dl.filter(function(j){return j.kind!=='clean';});
+      // arrivals/designs first (they have a time), then cleanings in order, then extras
+      other.sort(function(a,b){ var r={sup:1,design:2,extra:3}; return (r[a.kind]||4)-(r[b.kind]||4) || String((a.g&&a.g.eta)||a.time||'99').localeCompare(String((b.g&&b.g.eta)||b.time||'99')); });
+      var firstOther=other.filter(function(j){return j.kind!=='extra';}), extras=other.filter(function(j){return j.kind==='extra';});
+      firstOther.forEach(function(j){ app.appendChild(jobCard(j)); });
+      if(cl.length>1){
+        var ord=orderFor(d,cl), custom=!!savedOrder(d);
+        app.appendChild(el('div',{class:'ordhead'},[el('span',{},[custom?'Your cleaning order':'Clean in this order']),custom?el('a',{href:'#',onclick:function(ev){ev.preventDefault(); clearOrder(d); render();}},['Use suggested']):null]));
+        var pos=0;
+        ord.forEach(function(j,k){ app.appendChild(jobCard(j,{n:isD(j)?0:++pos, up:k>0?function(){ moveJob(d,ord,k,-1); }:null, down:k<ord.length-1?function(){ moveJob(d,ord,k,1); }:null})); });
+      } else cl.forEach(function(j){ app.appendChild(jobCard(j,{n:0})); });
+      extras.forEach(function(j){ app.appendChild(jobCard(j)); });
+    });
+    var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['When you are at the unit'])); app.appendChild(mc); }
+    if(nc) app.appendChild(nc);
+  }
+  // ================= Maintenance app (maintenance.html, or a staff member with the Maintenance role) =================
+  function isMaint(){ return MAINT_APP || (data && data.role==='maintenance'); }
+  var fixLocal={}; try{ fixLocal=JSON.parse(localStorage.getItem('kaiaFix:'+token)||'{}'); }catch(e){}
+  var probView='open', fixForm=null;
+  var MST={assigned:'New',seen:'New',working:'Working on it',parts:'Needs parts / help',fixed:'Fixed'};
+  function probStatus(p){ var l=fixLocal[p.id]; if(l && (!p.updates.length || new Date(l.at)>new Date((p.updates[p.updates.length-1]||{}).at||0))) return l.status; return p.status||'assigned'; }
+  function sendFix(p,status,note,cost,own,photo){
+    return sendReport({kind:'issue',propertyId:p.pid||'',text:'Fix update ('+status+'): '+String(note||'').slice(0,200),fix:{issueId:p.id,status:status,note:String(note||'').slice(0,400),cost:Math.abs(Number(cost)||0),own:!!own},photo:photo||null}).then(function(){
+      fixLocal[p.id]={status:status,at:new Date().toISOString()}; try{ localStorage.setItem('kaiaFix:'+token,JSON.stringify(fixLocal)); }catch(e){} });
+  }
+  function fixFormBox(p,status){
+    var c=el('div',{class:'fixform'});
+    var nt=el('textarea',{placeholder:status==='fixed'?'What did you do? e.g. replaced the faucet washer, tested OK':'What do you need? e.g. new breaker 20A, need electrician',style:'min-height:70px'});
+    c.appendChild(el('label',{class:'f'},[status==='fixed'?'What was done':'What is needed'])); c.appendChild(nt);
+    var cost=el('input',{type:'number',min:'0',inputmode:'decimal',placeholder:'0'}), own=el('input',{type:'checkbox',style:'width:20px;height:20px;margin:0;flex:none'});
+    if(status==='fixed'){ c.appendChild(el('label',{class:'f'},['Amount spent on parts \u20B1 (if any)'])); c.appendChild(cost); c.appendChild(el('label',{style:'display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px'},[own,el('span',{},['I paid from my own money (to be reimbursed)'])])); }
+    var file=el('input',{type:'file',accept:'image/*',capture:'environment',style:'display:none'}), prev=el('img',{class:'photo-prev',style:'display:none',alt:''}), photo=null;
+    var addP=el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:10px'},[status==='fixed'?'\uD83D\uDCF7 Add photo after fixing':'\uD83D\uDCF7 Add a photo']);
+    addP.addEventListener('click',function(){ file.click(); }); file.addEventListener('change',function(){ var f=file.files[0]; if(!f) return; shrink(f,1100,0.6).then(function(d){ photo=d; prev.src=d; prev.style.display='block'; addP.textContent='Change photo'; }); });
+    c.appendChild(addP); c.appendChild(file); c.appendChild(prev);
+    var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},[status==='fixed'?'\u2705 Send: Fixed':'Send to manager']);
+    send.addEventListener('click',function(){ if(!nt.value.trim()){ nt.focus(); toast(status==='fixed'?'Please write what you did.':'Please write what you need.'); return; }
+      send.disabled=true; send.textContent='Sending\u2026';
+      sendFix(p,status,nt.value.trim(),status==='fixed'?cost.value:0,own.checked,photo).then(function(){ fixForm=null; toast(status==='fixed'?'Sent \u2014 thank you!':'Sent to manager'); render(); }).catch(function(){ send.disabled=false; send.textContent='Try again'; toast('Could not send \u2014 check your internet.'); }); });
+    c.appendChild(send);
+    c.appendChild(el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ fixForm=null; render(); }},['Cancel']));
+    return c;
+  }
+  function probCard(p){
+    var st=probStatus(p), done=st==='fixed';
+    var c=el('div',{class:'card prob'+(p.priority==='urgent'&&!done?' urgent':'')+(done?' done':'')});
+    c.appendChild(el('div',{style:'display:flex;justify-content:space-between;gap:8px;align-items:flex-start'},[
+      el('div',{},[el('div',{style:'font-weight:600;font-size:16px'},[String(p.property).split(' | ')[0]]),el('div',{class:'note'},['Reported by '+(p.by||'?')+' \u00b7 '+timeAgo(p.at)])]),
+      el('span',{class:'pst ps-'+st},[(p.priority==='urgent'&&!done?'\u26a1 Urgent \u00b7 ':'')+(MST[st]||st)])]));
+    c.appendChild(el('div',{style:'font-size:15px;margin-top:8px;white-space:pre-line;line-height:1.45'},[p.text||'']));
+    if(p.photo) c.appendChild(el('img',{src:p.photo,class:'photo-prev',style:'display:block',alt:'Photo of the problem'}));
+    else if(p.hadPhoto) c.appendChild(el('div',{class:'note',style:'margin-top:6px'},['\uD83D\uDCF7 There is a photo \u2014 ask your manager if you need it.']));
+    if(p.due&&!done) c.appendChild(el('div',{class:'badge sd'},['Fix by '+nice(p.due,{weekday:'short',month:'short',day:'numeric'})]));
+    if(p.note) c.appendChild(el('div',{class:'mnote'},['\uD83D\uDCDD From manager: '+p.note]));
+    var ui=unitInfoBox(p.pid,false); if(ui) c.appendChild(ui);
+    if((p.updates||[]).length){ var h=el('div',{class:'pupd'}); p.updates.forEach(function(u){ h.appendChild(el('div',{},[el('b',{},[MST[u.status]||u.status]),' \u00b7 '+(u.by||'')+' \u00b7 '+timeAgo(u.at)+(u.note?' \u2014 '+u.note:'')+(u.cost?' \u00b7 '+peso(u.cost):'')])); }); c.appendChild(h); }
+    if(fixForm && fixForm.id===p.id){ c.appendChild(fixFormBox(p,fixForm.status)); return c; }
+    if(!done){
+      var acts=el('div',{class:'pacts'});
+      if(st!=='working') acts.appendChild(el('button',{type:'button',class:'ghost',onclick:function(ev){ var b=ev.currentTarget; b.disabled=true; sendFix(p,'working','').then(function(){ toast('Manager can see you are working on it'); render(); }).catch(function(){ b.disabled=false; toast('Could not send \u2014 check your internet.'); }); }},['\uD83D\uDEE0 Working on it']));
+      acts.appendChild(el('button',{type:'button',class:'ghost',onclick:function(){ fixForm={id:p.id,status:'parts'}; render(); }},['\uD83E\uDDF0 Need parts / help']));
+      acts.appendChild(el('button',{type:'button',onclick:function(){ fixForm={id:p.id,status:'fixed'}; render(); }},['\u2705 Fixed']));
+      c.appendChild(acts);
+    }
+    return c;
+  }
+  function renderMaintJobs(){
+    var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ app.appendChild(nc); nc=null; }
+    var all=data.problems||[], open=all.filter(function(p){return probStatus(p)!=='fixed';}), fixed=all.filter(function(p){return probStatus(p)==='fixed';});
+    var urg=open.filter(function(p){return p.priority==='urgent';}).length;
+    var hero=el('div',{class:'hero'});
+    hero.appendChild(el('div',{class:'hero-top'},[el('span',{},open.length?[el('b',{},[String(open.length)]),' problem'+(open.length>1?'s':'')+' to fix']:['Nothing to fix right now'])]));
+    hero.appendChild(el('div',{class:'hero-sub'},[open.length?(urg?'\u26a1 '+urg+' urgent \u2014 do those first':'Tap a problem to see the unit info and send updates'):'New problems from the cleaners or your manager will show here.']));
+    app.appendChild(hero);
+    var seg=el('div',{class:'seg'}); [['open','To fix',open.length],['fixed','Fixed',0]].forEach(function(x){ seg.appendChild(el('button',{type:'button',class:probView===x[0]?'on':'',onclick:function(){ probView=x[0]; fixForm=null; render(); }},[x[1],x[2]?el('span',{class:'cnt'},[String(x[2])]):null])); });
+    app.appendChild(seg);
+    var list=probView==='open'?open.slice().sort(function(a,b){ return (b.priority==='urgent')-(a.priority==='urgent') || String(a.due||'9').localeCompare(String(b.due||'9')) || String(a.at).localeCompare(String(b.at)); }):fixed;
+    if(!list.length) app.appendChild(el('div',{class:'empty'},[probView==='open'?'No problems to fix. \uD83D\uDC4D':'Nothing fixed in the last 7 days yet.']));
+    list.forEach(function(p){ app.appendChild(probCard(p)); });
+    var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['Scheduled maintenance'])); app.appendChild(mc); }
+    if(nc) app.appendChild(nc);
+  }
+  function renderMaintUnits(){
+    var ids=Object.keys(data.unitInfo||{});
+    app.appendChild(el('div',{class:'sec-h',style:'margin-top:16px'},['Units \u2014 address, door, Wi-Fi, contacts']));
+    if(!ids.length) app.appendChild(el('div',{class:'empty'},['Your manager hasn\u2019t added unit info yet.']));
+    ids.forEach(function(id){ var i=data.unitInfo[id]; var b=unitInfoBox(id,false); if(!b) return; var s=b.querySelector('summary'); if(s) s.textContent=String(i.name||'Unit').split(' | ')[0]; app.appendChild(b); });
+  }
+  // ---- which unit to clean first ----
+  function priority(j){
+    // lower = clean earlier: next guest arrives the same day > tomorrow > later > nobody booked yet
+    if(!j.nextIn) return 900;
+    var gap=Math.round((new Date(j.nextIn+'T00:00:00Z')-new Date(j.date+'T00:00:00Z'))/86400000);
+    return Math.max(0,gap)*10;
+  }
+  function reasonFor(j){
+    if(!j.nextIn) return 'No next guest booked yet';
+    var gap=Math.round((new Date(j.nextIn+'T00:00:00Z')-new Date(j.date+'T00:00:00Z'))/86400000);
+    if(gap<=0) return 'Next guest arrives the same day'+(j.nextGuest?' ('+j.nextGuest+')':'');
+    if(gap===1) return 'Next guest arrives the next day';
+    return 'Next guest arrives '+nice(j.nextIn,{weekday:'short',month:'short',day:'numeric'});
+  }
+  function savedOrder(d){ try{ return JSON.parse(localStorage.getItem('kaiaOrder:'+token+':'+d)||'null'); }catch(e){ return null; } }
+  function clearOrder(d){ try{ localStorage.removeItem('kaiaOrder:'+token+':'+d); }catch(e){} }
+  function orderFor(d,cl){
+    var sug=cl.slice().sort(function(a,b){ var da=(a.done||doneLocal[a.id])?1:0, db2=(b.done||doneLocal[b.id])?1:0; if(da!==db2) return da-db2; return priority(a)-priority(b) || String(a.property).localeCompare(String(b.property)); });
+    var sv=savedOrder(d); if(!sv) return sug;
+    var byId={}; cl.forEach(function(j){byId[j.id]=j;});
+    var out=sv.map(function(id){return byId[id];}).filter(Boolean);
+    sug.forEach(function(j){ if(out.indexOf(j)<0) out.push(j); });
+    return out;
+  }
+  function moveJob(d,ord,k,dir){ var a=ord.map(function(j){return j.id;}); var t2=a[k]; a[k]=a[k+dir]; a[k+dir]=t2; try{ localStorage.setItem('kaiaOrder:'+token+':'+d, JSON.stringify(a)); }catch(e){} render(); }
+  function addDays(s,n){ var d=new Date(s+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+  function fmtEta(t){ var m=String(t||'').match(/^(\d{1,2}):(\d{2})/); if(!m) return String(t||''); var h=Number(m[1]); return (h%12||12)+':'+m[2]+' '+(h>=12?'PM':'AM'); }
+  function gBits(g){
+    var b=[]; if(!g) return b;
+    b.push(g.pax?('\uD83D\uDC65 '+g.pax+' guest'+(g.pax==='1'?'':'s')+(g.kids&&g.kids!=='0'?' ('+g.kids+' kids)':'')):'\uD83D\uDC65 guest count not set yet');
+    if(g.pets) b.push(g.pets==='0'?'No pets':'\uD83D\uDC3E '+(/^\d+$/.test(g.pets)?g.pets+' pet'+(g.pets==='1'?'':'s'):g.pets));
+    if(g.eta) b.push('\uD83D\uDD52 arrives '+fmtEta(g.eta));
+    if(g.nights) b.push(g.nights+' night'+(g.nights>1?'s':''));
+    if(g.farm || g.design) b.push(g.design?'\uD83C\uDF38 Room design \u00d7'+g.design:'No room design');
+    return b;
+  }
+  function unitInfoBox(pid,open){
+    var i=(data.unitInfo||{})[pid]; if(!i) return null;
+    var rows=[];
+    function r(lbl,val){ if(val) rows.push(el('div',{class:'ui-r'},[el('span',{class:'ui-l'},[lbl]),el('span',{class:'ui-v'},[val])])); }
+    r('Wi-Fi',i.wifiName?(i.wifiName+(i.wifiPass?' \u00b7 '+i.wifiPass:'')):'');
+    r('Door code',i.door); r('Parking',i.parking); r('Trash',i.trash);
+    r('Guest check-in / out',(i.checkIn?fmtEta(i.checkIn):'')+(i.checkOut?' \u2013 '+fmtEta(i.checkOut):''));
+    r('Address',i.address);
+    if(i.notes) rows.push(el('div',{class:'ui-n'},['\uD83D\uDCDD '+i.notes]));
+    var links=[];
+    if(i.mapUrl) links.push(el('a',{href:i.mapUrl,target:'_blank',rel:'noopener',class:'ui-a'},['\uD83D\uDCCD Map']));
+    (i.contacts||[]).forEach(function(c){ if(c.phone) links.push(el('a',{href:'tel:'+String(c.phone).replace(/[^\d+]/g,''),class:'ui-a'},['\uD83D\uDCDE '+(c.label||'Call')])); });
+    if(links.length) rows.push(el('div',{class:'ui-links'},links));
+    if(!rows.length) return null;
+    var d=el('details',{class:'ui'},[el('summary',{},['\u2139\uFE0F Unit info'])].concat(rows)); if(open) d.setAttribute('open','open');
+    return d;
+  }
+  var depSent={}; try{ depSent=JSON.parse(localStorage.getItem('kaiaDep:'+token)||'{}'); }catch(e){}
+  function outBox(j){
+    if(j.kind!=='clean' || !j.out) return null;
+    var o=j.out, bits=[];
+    if(o.pax) bits.push('\uD83D\uDC65 '+o.pax+' guest'+(o.pax==='1'?'':'s'));
+    if(o.etd) bits.push('\uD83D\uDD52 checks out '+fmtEta(o.etd));
+    var box=el('div',{class:'gd',style:'background:#FBF3E6'},[el('div',{class:'gh',style:'color:#9A6B1E'},['\uD83D\uDCCC Leaving guest'+(o.guest?' \u00b7 '+o.guest:'')])]);
+    if(bits.length) box.appendChild(el('div',{class:'gb'},bits.map(function(x){return el('span',{},[x]);})));
+    if(o.deposit){
+      var done=o.depositReturned||depSent[j.id];
+      box.appendChild(el('div',{style:'margin-top:6px;font-weight:600'},[done?'\u2713 Deposit returned \u2014 '+peso(o.deposit):'\uD83D\uDCB0 Return deposit: '+peso(o.deposit)+(o.etd?' at '+fmtEta(o.etd):'')]));
+      if(!done){
+        var b=el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:8px;min-height:40px'},['Deposit returned \u2713']);
+        b.addEventListener('click',function(){ if(!confirm('Did you return the '+peso(o.deposit)+' deposit to the guest?')) return; b.disabled=true; b.textContent='Sending\u2026';
+          sendReport({kind:'issue',propertyId:j.pid||'',text:'Deposit returned: '+peso(o.deposit),deposit:{bookingId:j.id,amount:o.deposit},photo:null}).then(function(){ depSent[j.id]=1; try{ localStorage.setItem('kaiaDep:'+token,JSON.stringify(depSent)); }catch(e){} toast('Recorded. Thank you!'); render(); })
+          .catch(function(){ b.disabled=false; b.textContent='Deposit returned \u2713'; toast('Could not send \u2014 check your internet.'); }); });
+        box.appendChild(b);
+      }
+    }
+    if(o.memo) box.appendChild(el('div',{class:'gn',style:'font-weight:500'},['\uD83D\uDCDD '+o.memo]));
+    return box;
+  }
+  function detailsBox(j){
+    var g=null, head='';
+    if(j.kind==='clean' && j.next){ g=j.next; head='Next guests'+(j.next.date&&j.next.date!==j.date?' \u00b7 '+nice(j.next.date,{weekday:'short',month:'short',day:'numeric'}):' \u00b7 same day'); }
+    else if(j.kind==='design' && (data.jobs||[]).some(function(x){return x.kind==='sup' && x.id===j.id;})) return null;
+    else if((j.kind==='sup'||j.kind==='design') && j.g){ g=j.g; head='Arriving'+(g.guest?' \u00b7 '+g.guest:''); }
+    else if(j.kind==='extra' && j.note){ return el('div',{class:'gd'},[el('div',{class:'gn'},['\uD83D\uDCDD '+j.note])]); }
+    if(!g) return null;
+    var bits=gBits(g);
+    if(!bits.length && !g.note) return null;
+    return el('div',{class:'gd'},[el('div',{class:'gh'},[head]),bits.length?el('div',{class:'gb'},bits.map(function(x){return el('span',{},[x]);})):null,g.note?el('div',{class:'gn'},['\uD83D\uDCDD '+g.note]):null]);
+  }
+  function jobCard(j,o){
+    o=o||{};
+    var isDone = j.done || doneLocal[j.id];
+    var kind = j.kind==='extra' ? (j.type+(j.time?' \u00b7 '+fmtEta(j.time):'')) : j.kind==='clean' ? 'After check-out' : (j.kind==='sup' ? 'Welcome the guest' : 'Decorate before arrival');
+    var TY=j.kind==='clean'?['\uD83E\uDDF9 Cleaning','t-clean']:j.kind==='sup'?['\uD83D\uDD11 Guest check-in'+(j.g&&j.g.eta?' \u00b7 '+fmtEta(j.g.eta):''),'t-sup']:j.kind==='design'?['\uD83C\uDF88 Room design'+(j.count>1?' \u00d7'+j.count:''),'t-des']:['\uD83D\uDEE0 '+(j.type||'Extra job')+(j.time?' \u00b7 '+fmtEta(j.time):''),'t-ext'];
+    var c=el('div',{class:'card job '+TY[1]+(isDone?' done':'')},[
+      el('div',{class:'tychip'},[TY[0]]),
+      (j.kind==='clean'&&j.linen)?el('div',{class:'note',style:'margin:-2px 0 6px'},[el('b',{style:'font-weight:600;color:var(--ink)'},['\uD83D\uDECF Prepare'+(j.linen.forPax?' for '+j.linen.forPax+' guests':'')+': ']),(j.linen.txt||(j.linen.qty+' '+(j.linen.size==='double'?'double':'queen')+' bedsheet set'+(j.linen.qty>1?'s':'')))]):null,
+      el('div',{class:'top'},[el('div',{style:'display:flex;gap:10px;align-items:flex-start'},[o.n?el('span',{class:'ordn'},[String(o.n)]):null,el('div',{},[el('b',{},[String(j.property).split(' | ')[0]]),el('div',{class:'k'},[(j.kind==='extra'?'':kind)+(j.guest?(j.kind==='extra'?'':' \u00b7 ')+j.guest:'')]),(j.kind==='clean'&&!isDone&&o.n!==undefined&&!j.sameDay)?el('div',{class:'k',style:'color:var(--accent)'},[reasonFor(j)]):null])]),el('div',{class:'pay'},[peso(j.pay)])]),
+      j.sameDay&&!isDone?el('span',{class:'badge sd'},['\u26a1 Next guest arrives the same day \u2014 clean first']):null,
+      isDone?el('span',{class:'badge ok'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent to manager':'')]):null
+    ]);
+    var ob=outBox(j); if(ob && !isDone) c.appendChild(ob);
+    var db=detailsBox(j); if(db && !isDone) c.appendChild(db);
+    var ui=unitInfoBox(j.pid,false); if(ui && !isDone) c.appendChild(ui);
+    if(o.up||o.down) c.appendChild(el('div',{class:'mv'},[o.up?el('button',{type:'button',class:'ghost',onclick:o.up},['\u2191 Earlier']):null,o.down?el('button',{type:'button',class:'ghost',onclick:o.down},['\u2193 Later']):null]));
+    if((j.kind==='clean'||j.kind==='extra') && !isDone && j.date<=todayStr()){
+      var pkey='j:'+j.id, meta={pid:j.pid,bookingId:j.id,label:(j.kind==='clean'?'Cleaning':(j.type||'Extra job'))+' \u00b7 '+String(j.property).split(' | ')[0]};
+      var nb=phCount(pkey,'before'), na=phCount(pkey,'after');
+      var isClean=j.kind==='clean'||/clean/i.test(j.type||'');
+      var steps=el('div',{class:'steps'});
+      steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(nb?' ok':'')},[nb?'\u2713':'1']),el('div',{class:'st'},[el('b',{},['BEFORE photos \u2014 when you arrive']),el('span',{},['Take photos of every room before you touch anything (bed, bathroom, kitchen, sala, any mess or damage).']),photoButton(pkey,'before',meta,'Before photo')])]));
+      var cs0=checkSummary(j);
+      steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(cs0.used&&cs0.done===cs0.total?' ok':'')},['2']),el('div',{class:'st'},[el('b',{},[isClean?'Clean the unit':'Do the job']),isClean?el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ guideJob=j.id; guideOpen='check'; tab='guide'; render(); window.scrollTo(0,0); }},[cs0.used?('\u2611 Checklist '+cs0.done+'/'+cs0.total):'\u2611 Open checklist']):el('span',{},[j.note||'See the details above.'])])]));
+      steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(na?' ok':'')},[na?'\u2713':'3']),el('div',{class:'st'},[el('b',{},['AFTER photos \u2014 when finished']),el('span',{},['Same rooms, same angles, so we can compare. Show the made bed, clean bathroom and kitchen.']),photoButton(pkey,'after',meta,'After photo')])]));
+      c.appendChild(steps);
+      var btn=el('button',{type:'button',style:'width:100%;margin-top:10px'},['Mark as done']);
+      btn.addEventListener('click',function(){
+        var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE photo'); if(!phCount(pkey,'after')) miss.push('AFTER photo');
+        if(miss.length && !confirm('You have not sent '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0])+' yet.\n\nPlease take the photos first. Mark as done anyway?')) return;
+        var cs=checkSummary(j);
+        if(cs.used && cs.missed.length && !confirm(cs.missed.length+' checklist item'+(cs.missed.length>1?'s are':' is')+' not ticked:\n\u2022 '+cs.missed.slice(0,6).join('\n\u2022 ')+(cs.missed.length>6?'\n\u2026':'')+'\n\nMark as done anyway? Your manager will see what was not ticked.')) return;
+        btn.disabled=true; btn.textContent='Sending\u2026';
+        sendReport({kind:'done',bookingId:j.id,propertyId:j.pid||'',photo:null,photos:{before:phCount(pkey,'before'),after:phCount(pkey,'after')},checklist:cs.used?{done:cs.done,total:cs.total,missed:cs.missed.slice(0,20)}:null}).then(function(){
+          doneLocal[j.id]=new Date().toISOString(); try{ localStorage.setItem('kaiaCleanerDone:'+token, JSON.stringify(doneLocal)); }catch(e){}
+          toast('Thank you! Marked as done.'); render();
+        }).catch(function(){ btn.disabled=false; btn.textContent='Mark as done'; toast('Could not send \u2014 check your internet and try again.'); });
+      });
+      c.appendChild(btn);
+    } else if((j.kind==='clean'||j.kind==='extra') && !isDone){
+      c.appendChild(el('div',{class:'phremind'},['\uD83D\uDCF7 Remember: take BEFORE photos when you arrive and AFTER photos when finished.']));
+    }
+    return c;
+  }
+
+  function renderPay(){
+    var weeks=data.weeks||[];
+    if(!weeks.length){ app.appendChild(el('div',{class:'empty'},['No pay information yet.'])); return; }
+    weeks.forEach(function(w,i){
+      var c=el('div',{class:'card',style:'margin-top:'+(i?'10px':'16px')});
+      c.appendChild(el('div',{class:'sub'},[(i===0?'This week':'Last week')+' \u00b7 '+nice(w.week,{month:'short',day:'numeric'})+' \u2013 '+nice(w.end,{month:'short',day:'numeric'})]));
+      c.appendChild(el('div',{class:'big'},[peso(w.total)]));
+      c.appendChild(el('div',{class:'sub',style:'margin-bottom:10px'},[w.paid?'\u2713 Paid '+new Date(w.paid.at).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'Payday '+nice(w.payday,{weekday:'short',month:'short',day:'numeric'})]));
+      var rows=el('div',{});
+      function addItems(box,k){
+        var arr=(w.items||[]).filter(function(it){return it.k===k;}); if(!arr.length) return;
+        var wrap=el('div',{class:'pi-list'});
+        arr.forEach(function(it){ wrap.appendChild(el('div',{class:'pi-row'},[el('span',{class:'pi-d'},[nice(it.d,{weekday:'short'}),el('b',{},[nice(it.d,{month:'short',day:'numeric'})])]),el('span',{class:'pi-t'},[el('b',{},[String(it.u||'').split(' | ')[0]]),el('span',{},[it.t])]),el('span',{class:'mono'},[peso(it.p)])])); });
+        box.appendChild(wrap);
+      }
+      if(w.cleanings) rows.appendChild(el('div',{class:'row'},[el('span',{},[w.cleanings+' cleaning'+(w.cleanings>1?'s':'')]),el('span',{class:'mono'},[peso(w.cleanPay)])])); addItems(rows,'clean');
+      if(w.supervisions) rows.appendChild(el('div',{class:'row'},[el('span',{},[w.supervisions+' guest supervision'+(w.supervisions>1?'s':'')]),el('span',{class:'mono'},[peso(w.supPay)])])); addItems(rows,'sup');
+      if(w.designs) rows.appendChild(el('div',{class:'row'},[el('span',{},[w.designs+' room design'+(w.designs>1?'s':'')]),el('span',{class:'mono'},[peso(w.designPay)])])); addItems(rows,'des');
+      if(w.extraPay) rows.appendChild(el('div',{class:'row'},[el('span',{},[w.extras+' extra job'+(w.extras>1?'s':'')]),el('span',{class:'mono'},[peso(w.extraPay)])])); addItems(rows,'ext');
+      if(w.fixedPay) rows.appendChild(el('div',{class:'row'},[el('span',{},['Fixed weekly pay']),el('span',{class:'mono'},[peso(w.fixedPay)])]));
+      (w.adj||[]).forEach(function(a){ rows.appendChild(el('div',{class:'row'},[el('span',{},[(a.kind==='advance'?'Cash advance (vale)':a.kind==='bonus'?'Bonus':a.kind==='reimb'?'Reimbursement':'Deduction')+(a.note?' \u00b7 '+a.note:'')]),el('span',{class:'mono',style:'color:'+((a.kind==='bonus'||a.kind==='reimb')?'var(--green)':'var(--rust)')},[((a.kind==='bonus'||a.kind==='reimb')?'+':'\u2212')+peso(a.amount)])])); });
+      if((w.adj||[]).length) rows.appendChild(el('div',{class:'row',style:'font-weight:600'},[el('span',{},['Total to receive']),el('span',{class:'mono'},[peso(w.total)])]));
+      c.appendChild(rows);
+      if(!(w.items||[]).length && (w.cleanings||w.supervisions||w.designs||w.extras)) c.appendChild(el('div',{class:'note',style:'margin-top:6px'},['Job details will show here after your manager\u2019s next update.']));
+      app.appendChild(c);
+    });
+    if((data.months||[]).length){
+      var yc=el('div',{class:'card',style:'margin-top:10px'},[el('div',{style:'font-weight:600;margin-bottom:4px'},['Your earnings in '+data.year])]);
+      var ytot=0, ypaid=0;
+      data.months.slice().reverse().forEach(function(m){ ytot+=m.net; ypaid+=m.paid; yc.appendChild(el('div',{class:'row'},[el('span',{},[new Date(m.mk+'-01T00:00:00').toLocaleDateString('en-US',{month:'long'}),el('span',{class:'note',style:'display:block'},[m.jobs+' job'+(m.jobs===1?'':'s')])]),el('span',{class:'mono'},[peso(m.net)])])); });
+      yc.appendChild(el('div',{class:'row',style:'font-weight:600'},[el('span',{},['Total '+data.year]),el('span',{class:'mono'},[peso(ytot)])]));
+      yc.appendChild(el('div',{class:'note'},['Received so far: '+peso(ypaid)]));
+      app.appendChild(yc);
+    }
+    app.appendChild(el('div',{class:'note',style:'margin-top:8px'},['If something looks wrong, message your manager. Jobs you marked done today may take a little while to show here.']));
+  }
+
+  function renderReport(){
+    var units=data.units||[];
+    var c=el('div',{class:'card',style:'margin-top:16px'});
+    c.appendChild(el('div',{style:'font-weight:600;font-size:16px'},['Report a problem']));
+    c.appendChild(el('div',{class:'note'},['Broken, missing or running out? Tell us here and add a photo.']));
+    var uSel=el('select',{},units.map(function(u){return el('option',{value:u.id},[u.name]);}));
+    var txt=el('textarea',{placeholder:'What happened? e.g. Aircon is leaking, 2 towels missing, almost out of toilet paper'});
+    var file=el('input',{type:'file',accept:'image/*',style:'display:none'});
+    var prev=el('img',{class:'photo-prev',style:'display:none',alt:''});
+    var photo=null;
+    var addP=el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:10px'},['Add a photo']);
+    addP.addEventListener('click',function(){ file.click(); });
+    file.addEventListener('change',function(){ var f=file.files[0]; if(!f) return; shrink(f,1100,0.6).then(function(d){ photo=d; prev.src=d; prev.style.display='block'; addP.textContent='Change photo'; }); });
+    var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},['Send to manager']);
+    send.addEventListener('click',function(){
+      if(!txt.value.trim()){ txt.focus(); toast('Please describe the problem.'); return; }
+      send.disabled=true; send.textContent='Sending\u2026';
+      sendReport({kind:'issue',propertyId:uSel.value||'',text:txt.value.trim().slice(0,600),photo:photo}).then(function(){
+        c.innerHTML=''; c.appendChild(el('div',{class:'ok-line'},['\u2713 Sent. Thank you!'])); c.appendChild(el('button',{type:'button',class:'ghost',style:'margin-top:12px;width:100%',onclick:function(){ renderReportFresh(); }},['Report another problem']));
+      }).catch(function(){ send.disabled=false; send.textContent='Send to manager'; toast('Could not send \u2014 check your internet and try again.'); });
+    });
+    c.appendChild(el('label',{class:'f'},['Unit'])); c.appendChild(uSel);
+    c.appendChild(el('label',{class:'f'},['Problem'])); c.appendChild(txt);
+    c.appendChild(addP); c.appendChild(file); c.appendChild(prev); c.appendChild(send);
+    app.appendChild(c);
+  }
+  var supLog=[]; try{ supLog=JSON.parse(localStorage.getItem('kaiaCleanerSup:'+token)||'[]'); }catch(e){}
+  var supUnit='';
+  var expLog=[]; try{ expLog=JSON.parse(localStorage.getItem('kaiaCleanerExp:'+token)||'[]'); }catch(e){}
+  var EXP_TYPES=['Batteries','Items bought','Repair','Oversaw a repair or worker','Cleaning supplies / toiletries','Transport / delivery','Other'];
+  function renderExpenseForm(){
+    var units=(data.allUnits&&data.allUnits.length?data.allUnits:data.units)||[];
+    var c=el('div',{class:'card',style:'margin-top:16px'});
+    c.appendChild(el('div',{style:'font-weight:600;font-size:16px'},['Paid for something or did extra work?']));
+    c.appendChild(el('div',{class:'note'},['Send the receipt or a photo: batteries, items bought, repairs, overseeing a repair or worker, and so on.']));
+    var tS=el('select',{},EXP_TYPES.map(function(t){return el('option',{value:t},[t]);}));
+    var uS=el('select',{},units.map(function(u){return el('option',{value:u.id},[u.name]);}));
+    var iI=el('input',{placeholder:'What exactly? e.g. 4 AA batteries for aircon remote'});
+    var aI=el('input',{type:'number',inputmode:'decimal',min:'0',step:'0.01',placeholder:'\u20B1 Amount (leave empty if none)'});
+    var own=el('input',{type:'checkbox',style:'width:22px;height:22px;flex:none'}); own.checked=true;
+    var file=el('input',{type:'file',accept:'image/*',style:'display:none'});
+    var prev=el('img',{class:'photo-prev',style:'display:none',alt:''}); var photo=null;
+    var addP=el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:10px'},['\uD83D\uDCF7 Add photo of receipt or item']);
+    addP.addEventListener('click',function(){ file.click(); });
+    file.addEventListener('change',function(){ var f=file.files[0]; if(!f) return; shrink(f,1200,0.62).then(function(d){ photo=d; prev.src=d; prev.style.display='block'; addP.textContent='\uD83D\uDCF7 Change photo'; }); });
+    var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},['Send to manager']);
+    send.addEventListener('click',function(){
+      var item=iI.value.trim(), amt=Math.abs(Number(aI.value)||0);
+      if(!item){ iI.focus(); toast('Please write what it is.'); return; }
+      if(!uS.value){ toast('Choose the unit.'); return; }
+      if(!photo && amt>0 && !confirm('No photo added. Send without a receipt photo?')) return;
+      send.disabled=true; send.textContent='Sending\u2026';
+      var uname=(units.filter(function(u){return u.id===uS.value;})[0]||{}).name||'';
+      sendReport({kind:'issue',propertyId:uS.value,text:'Expense: '+tS.value+' \u2014 '+item,expense:{type:tS.value,item:item.slice(0,200),amount:amt,own:own.checked},photo:photo}).then(function(){
+        expLog.unshift({at:new Date().toISOString(),type:tS.value,item:item,amount:amt,unit:uname}); expLog=expLog.slice(0,20);
+        try{ localStorage.setItem('kaiaCleanerExp:'+token,JSON.stringify(expLog)); }catch(e){}
+        toast('Sent. Thank you!'); render();
+      }).catch(function(){ send.disabled=false; send.textContent='Send to manager'; toast('Could not send \u2014 check your internet and try again.'); });
+    });
+    c.appendChild(el('label',{class:'f'},['Type'])); c.appendChild(tS);
+    c.appendChild(el('label',{class:'f'},['Unit'])); c.appendChild(uS);
+    c.appendChild(el('label',{class:'f'},['What'])); c.appendChild(iI);
+    c.appendChild(el('label',{class:'f'},['Amount'])); c.appendChild(aI);
+    c.appendChild(el('label',{style:'display:flex;gap:10px;align-items:center;margin-top:12px;font-size:14px'},[own,'I paid with my own money (please reimburse me)']));
+    c.appendChild(addP); c.appendChild(file); c.appendChild(prev); c.appendChild(send);
+    app.appendChild(c);
+    if(expLog.length){
+      var h=el('div',{class:'card'},[el('div',{style:'font-weight:600;margin-bottom:4px'},['What you sent (this phone)'])]);
+      expLog.slice(0,8).forEach(function(e){ h.appendChild(el('div',{class:'row'},[el('span',{},[e.type+': '+e.item,el('span',{class:'note',style:'display:block'},[e.unit+' \u00b7 '+new Date(e.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})])]),el('span',{class:'mono'},[e.amount?peso(e.amount):''])])); });
+      app.appendChild(h);
+    }
+  }
+  function renderSupplies(noExp){
+    if(!noExp) renderExpenseForm();
+    var stock=data.stock||[], units=(data.allUnits&&data.allUnits.length?data.allUnits:data.units)||[];
+    var c=el('div',{class:'card',style:'margin-top:16px'});
+    c.appendChild(el('div',{style:'font-weight:600;font-size:16px'},['Took supplies from the stockroom?']));
+    c.appendChild(el('div',{class:'note'},['Record what you took and which unit you placed it in.']));
+    if(!stock.length){ c.appendChild(el('div',{class:'empty',style:'padding:16px 0'},['The stockroom list is empty. Ask your manager to add items.'])); app.appendChild(c); return; }
+    if(!supUnit || !units.some(function(u){return u.id===supUnit;})) supUnit=(units[0]||{}).id||'';
+    var uSel=el('select',{},units.map(function(u){return el('option',{value:u.id},[u.name]);})); uSel.value=supUnit; uSel.addEventListener('change',function(){ supUnit=uSel.value; });
+    c.appendChild(el('label',{class:'f'},['Placed in which unit?'])); c.appendChild(uSel);
+    c.appendChild(el('label',{class:'f'},['How many of each did you take?']));
+    var qty={};
+    stock.forEach(function(it){
+      qty[it.name]=0;
+      var n=el('span',{class:'mono',style:'min-width:30px;text-align:center;font-size:18px;font-weight:600'},['0']);
+      function set(v){ qty[it.name]=Math.max(0,Math.min(99,v)); n.textContent=String(qty[it.name]); row.style.borderColor=qty[it.name]?'var(--accent)':'var(--line)'; }
+      var row=el('div',{style:'display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;margin-bottom:6px'},[
+        el('span',{style:'flex:1;font-size:15px'},[it.name]),
+        el('button',{type:'button',class:'ghost',style:'min-width:46px;padding:0',onclick:function(){ set(qty[it.name]-1); }},['\u2212']),
+        n,
+        el('button',{type:'button',class:'ghost',style:'min-width:46px;padding:0',onclick:function(){ set(qty[it.name]+1); }},['+'])
+      ]);
+      c.appendChild(row);
+    });
+    var note=el('input',{placeholder:'Note (optional)',style:'margin-top:6px'});
+    c.appendChild(note);
+    var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},['Save']);
+    send.addEventListener('click',function(){
+      var items=Object.keys(qty).filter(function(k){return qty[k]>0;}).map(function(k){return {name:k,qty:qty[k]};});
+      if(!items.length){ toast('Tap + on the items you took.'); return; }
+      if(!uSel.value){ toast('Choose the unit.'); return; }
+      var uname=(units.filter(function(u){return u.id===uSel.value;})[0]||{}).name||'';
+      send.disabled=true; send.textContent='Saving\u2026';
+      sendReport({kind:'supply',propertyId:uSel.value,items:items,note:note.value.trim().slice(0,200)}).then(function(){
+        supLog.unshift({at:new Date().toISOString(),unit:uname,items:items}); supLog=supLog.slice(0,20);
+        try{ localStorage.setItem('kaiaCleanerSup:'+token, JSON.stringify(supLog)); }catch(e){}
+        toast('Saved. Thank you!'); render();
+      }).catch(function(){ send.disabled=false; send.textContent='Save'; toast('Could not send \u2014 check your internet and try again.'); });
+    });
+    c.appendChild(send);
+    app.appendChild(c);
+    if(supLog.length){
+      var h=el('div',{class:'card'},[el('div',{style:'font-weight:600;margin-bottom:4px'},['What you recorded (this phone)'])]);
+      supLog.slice(0,10).forEach(function(e){ h.appendChild(el('div',{class:'row'},[el('span',{},[e.items.map(function(i){return i.qty+' '+i.name;}).join(', ')+' \u2192 '+e.unit]),el('span',{class:'note',style:'white-space:nowrap'},[new Date(e.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})])])); });
+      app.appendChild(h);
+    }
+  }
+  // ================= Guide + checklist =================
+  var guideOpen='', guideJob='';
+  var CHECK=[
+    ['Start',[
+      ['phbefore','\uD83D\uDCF7 BEFORE photos taken of every room (job card, step 1)'],
+      ['open','Open windows / turn on fan to air out the unit'],
+      ['damage','Look for damage or missing items \u2014 take a photo and report it'],
+      ['lost','Check for things guests left (drawers, under beds, bathroom, fridge) \u2014 keep them and report'],
+      ['strip','Remove all used sheets, pillowcases and towels']]],
+    ['Bedroom',[
+      ['sheets','Fresh sheets and pillowcases \u2014 no hair, stains or smell'],
+      ['bedtight','Bed made neat and tight, pillows fluffed'],
+      ['underbed','Under the bed and behind the headboard checked and clean'],
+      ['dustbr','Dust tables, headboard, lamps, window sills'],
+      ['closet','Closet clean, hangers complete'],
+      ['mirrorbr','Mirrors and glass with no streaks']]],
+    ['Bathroom',[
+      ['toilet','Toilet clean inside, outside, under the seat and behind'],
+      ['shower','Shower, walls and glass clean \u2014 no soap marks or mold'],
+      ['drain','Drains free of hair'],
+      ['sink','Sink, faucet and mirror shiny'],
+      ['towels','Fresh towels \u2014 1 bath towel per guest'],
+      ['tp','Toilet paper: 1 on the holder + 2 extra'],
+      ['toil','Soap, shampoo and body wash filled'],
+      ['bathfloor','Floor dry and clean, new trash bag']]],
+    ['Kitchen',[
+      ['dishes','All dishes, cups and utensils washed and put away'],
+      ['fridge','Fridge emptied of guest food and wiped'],
+      ['stove','Stove, microwave, kettle and rice cooker clean and empty'],
+      ['kitsink','Sink clean \u2014 no food left in the drain'],
+      ['sponge','Dish soap and a clean sponge ready'],
+      ['coffee','Coffee, sugar and drinking water restocked'],
+      ['kittrash','Trash taken out, new trash bag']]],
+    ['Living area',[
+      ['sofa','Sofa clean, check under the cushions'],
+      ['floor','All floors swept and mopped (including corners and under furniture)'],
+      ['surfaces','Tables, counters and switches wiped'],
+      ['bugs','No ants, cockroaches or other insects']]],
+    ['Everything works',[
+      ['wifi','Wi-Fi is on and connects \u2014 test it on your phone'],
+      ['wificard','Wi-Fi name and password card is in its place'],
+      ['aircon','Aircon cools, remote works (batteries OK)'],
+      ['tv','TV turns on, remote works, apps open'],
+      ['lights','All lights work \u2014 report any busted bulb'],
+      ['water','Water flows, heater works, toilet flushes properly'],
+      ['fridgecold','Fridge is running and cold'],
+      ['appliances','Fan, kettle, rice cooker and microwave turn on'],
+      ['lock','Door lock / smart lock and keys work']]],
+    ['Before you leave',[
+      ['trashout','All trash brought to the garbage area'],
+      ['smell','Unit smells fresh'],
+      ['offs','Aircon, lights and TV off (unless told otherwise); windows closed'],
+      ['photos','\uD83D\uDCF7 AFTER photos sent: bedroom, bathroom, kitchen, living area (job card, step 3)'],
+      ['supplies','Record supplies you used (Report tab → Took from stockroom)'],
+      ['locked','Door locked \u2014 double-check']]]
+  ];
+  var FARM=['Farm stay extras',[
+      ['outdoor','Outdoor area, porch and tables swept and wiped'],
+      ['pets','Pet hair and pet mess cleaned (guests may bring pets)'],
+      ['grill','Grill / outdoor kitchen clean, no leftover charcoal or food'],
+      ['outlights','Outside lights work'],
+      ['insect','Check for insects; close screens'],
+      ['gate','Gate and all doors locked']]];
+  function listFor(j){ var l=CHECK.slice(); if(j && /haraya|farm|balamban|erico/i.test(j.property||'')) l.splice(l.length-1,0,FARM); return l; }
+  function ckKey(id){ return 'kaiaCheck:'+token+':'+id; }
+  function ckGet(id){ try{ return JSON.parse(localStorage.getItem(ckKey(id))||'{}'); }catch(e){ return {}; } }
+  function ckSet(id,v){ try{ localStorage.setItem(ckKey(id),JSON.stringify(v)); }catch(e){} }
+  function checkSummary(j){
+    var st=ckGet(j.id), total=0, done=0, missed=[];
+    listFor(j).forEach(function(sec){ sec[1].forEach(function(it){ total++; if(st[it[0]]) done++; else missed.push(it[1].split(' \u2014 ')[0]); }); });
+    return {used:done>0, done:done, total:total, missed:missed};
+  }
+  function g(title,id,body){ var d=el('details',{class:'gcard'},[el('summary',{},[title]),el('div',{class:'gbody'},body)]); if(guideOpen===id) d.setAttribute('open','open'); d.addEventListener('toggle',function(){ if(d.open) guideOpen=id; }); return d; }
+  function P(t){ return el('p',{},[t]); }
+  function UL(a){ return el('ul',{},a.map(function(x){return el('li',{},[x]);})); }
+  function renderGuide(){
+    app.appendChild(el('div',{style:'margin:14px 0 10px;font-size:14px;color:var(--soft)'},['Everything you need to know to make every guest happy. Tap a topic to open it.']));
+    app.appendChild(renderChecklist());
+    var uids=Object.keys(data.unitInfo||{});
+    if(uids.length) app.appendChild(g('Your units \u2014 Wi-Fi, door codes, contacts','units',uids.map(function(id){ var b=unitInfoBox(id,true); return el('div',{style:'margin-bottom:8px'},[el('div',{style:'font-weight:600;margin:6px 0 0'},[data.unitInfo[id].name.split(' | ')[0]]),b]); })));
+    app.appendChild(g('\uD83D\uDCF7 Before and after photos (required)','photos',[
+      el('div',{class:'hl'},['Every cleaning, extra job and grease trap cleaning needs photos: BEFORE you start and AFTER you finish.']),
+      P('Why? Photos protect you. If a guest complains or something was already broken, the before photo shows it was not your fault. The after photo shows the owner your good work.'),
+      UL(['BEFORE: when you arrive, before you touch anything. Bedroom, bathroom, kitchen, sala, and close-ups of any mess or damage.','AFTER: when everything is done. Same rooms, same angles, so we can compare.','Grease trap: one photo when you open it (before), one when it is clean and closed (after).','Use the photo buttons on the job card. Steps 1 and 3 turn green with a \u2713 when the photos are sent.','Good light, hold the phone steady, show the whole room.'])
+    ]));
+    app.appendChild(g('What is turnover cleaning?','turnover',[
+      P('Turnover cleaning is the cleaning we do after one guest checks out and before the next guest checks in.'),
+      el('div',{class:'hl'},['Goal: the unit should look and feel like a hotel room that nobody has used yet.']),
+      P('It is not only cleaning. We also make sure everything is ready and working: Wi-Fi, aircon, TV, water, lights, sheets, towels and supplies.'),
+      UL(['Check-out is usually 11:00 AM and check-in is usually 2:00 PM. That leaves only about 3 hours.','\u26a1 Same-day means the next guest arrives the same day. Clean that unit first.','If you cannot finish on time, tell your manager right away so we can update the guest.'])
+    ]));
+    app.appendChild(g('How guest reviews and stars work','ratings',[
+      P('After every stay, the guest gives stars from 1 to 5. They rate the whole stay and also: Cleanliness, Accuracy, Check-in, Communication, Location and Value.'),
+      el('div',{class:'hl'},[el('div',{class:'stars'},['\u2605\u2605\u2605\u2605\u2605']),'Only 5 stars is a good score. On Airbnb, 4 stars is already a warning sign.']),
+      P('One bad review pulls the average down a lot. Example:'),
+      UL(['20 guests gave an average of 4.9 \u2605','Then 1 guest gives 1 \u2605 because of a dirty bathroom','The average drops to about 4.7 \u2605 \u2014 and it takes many perfect stays to bring it back up']),
+      P('Booking.com works the same way, but with scores out of 10.')
+    ]));
+    app.appendChild(g('How a complaint affects us','complaint',[
+      P('A complaint about cleanliness is one of the most serious problems for a rental.'),
+      UL(['Lower stars \u2192 the unit shows lower in Airbnb search \u2192 fewer bookings','Fewer bookings \u2192 less income for the owner and fewer jobs for our team','Guests can ask for a refund, and we may have to pay it','Special badges (like Superhost or Guest favorite) need very high ratings \u2014 we can lose them','If low ratings continue, Airbnb can hide or remove a listing']),
+      el('div',{class:'warn'},['A small thing for us, like one hair on the pillow, can feel like a big thing to a guest. Guests notice details.'])
+    ]));
+    app.appendChild(g('What guests complain about the most','common',[
+      UL(['Hair in the bathroom, shower drain or bed','Stains or bad smell on sheets, pillows or towels','Dust on tables, headboards and window sills','Dirty kitchen, food left in the fridge or sink','Missing toilet paper, soap or towels','Wi-Fi not working or password missing','Aircon not cold or remote not working','Ants, cockroaches or other insects','Trash not taken out','Broken things nobody reported'])
+    ]));
+    app.appendChild(g('Golden rules','rules',[
+      UL(['Clean from top to bottom (dust falls down), and from dry to wet.','Use a separate cloth for the toilet. Never use the toilet cloth on the sink or kitchen.','Look at the unit like a guest: lie on the bed, sit on the toilet, open every drawer.','Test things \u2014 do not assume. Connect to the Wi-Fi, switch on the aircon, turn on the TV.','Report problems right away with a photo (Problem tab). Do not hide broken things.','Never mix bleach with other cleaners (like vinegar or ammonia products). It makes a dangerous gas.','Wear gloves when cleaning the toilet and handling trash.','Respect guest privacy: never post photos of the unit or guest belongings online.','Always lock the door and double-check before you leave.'])
+    ]));
+    var ma=data.maintAll||[];
+    if(ma.length){
+      var farm=(data.units||[]).some(function(u){return /haraya|farm|balamban|erico/i.test(u.name||'');});
+      function oft(d){ return d<=14?'Every 2 weeks':d<=31?'Every month':d<=95?'Every 3 months':d<=190?'Every 6 months':'Every year'; }
+      var items=ma.filter(function(m){return !m.farm||farm;}).slice().sort(function(a,b){return a.every-b.every;});
+      app.appendChild(g('Regular maintenance (aircon, grease trap, batteries\u2026)','maint',[
+        P('Besides cleaning, these checks keep everything working so guests never find a problem. When one is scheduled for you, it shows on your My jobs page as a checklist. Tick it when you finish.'),
+        el('div',{},items.map(function(m){ return el('div',{style:'padding:8px 0;border-top:1px solid var(--line2)'},[el('div',{style:'font-weight:600'},[m.name]),el('div',{class:'note',style:'color:var(--accent)'},[oft(m.every)]),el('div',{style:'font-size:14px'},[m.tip])]); })),
+        el('div',{class:'hl'},['Technician jobs (full aircon cleaning, pest control, water heater) are booked by your manager. Just report if something seems wrong.'])
+      ]));
+    }
+    app.appendChild(g('Lost and found','lost',[
+      UL(['Do not throw away anything a guest left, even small items.','Take a photo, keep it safe, and report it in the Report tab → Problem or damage.','Your manager will contact the guest.'])
+    ]));
+    app.appendChild(g('When to report a problem','report',[
+      P('Report right away in the Report tab, with a photo, when:'),
+      UL(['Something is broken, missing or not working','There is damage (stains that will not come out, cracks, burns)','You see insects or signs of pests','Supplies are almost out','The guest left the unit very dirty or there are signs of a party or smoking']),
+      el('div',{class:'hl'},['Reporting fast means we can fix it before the next guest arrives, and we can claim damages from the guest when needed.'])
+    ]));
+  }
+  function renderChecklist(){
+    var t=todayStr();
+    var jobs=(data.jobs||[]).filter(function(j){return j.kind==='clean' && j.date>=addDays(t,-3) && j.date<=addDays(t,7) && !(j.done||doneLocal[j.id]);});
+    var box=el('details',{class:'gcard'},[el('summary',{},['\u2611 Cleaning & readiness checklist'])]);
+    if(guideOpen==='check') box.setAttribute('open','open');
+    box.addEventListener('toggle',function(){ if(box.open) guideOpen='check'; });
+    var body=el('div',{class:'gbody'}); box.appendChild(body);
+    if(!jobs.length){ body.appendChild(P('No cleanings to do right now. You can still read the checklist below.')); }
+    var cur=jobs.filter(function(j){return j.id===guideJob;})[0]||jobs[0]||null;
+    if(cur) guideJob=cur.id;
+    if(jobs.length>1){
+      var sel=el('select',{},jobs.map(function(j){return el('option',{value:j.id},[nice(j.date,{weekday:'short',month:'short',day:'numeric'})+' \u00b7 '+j.property]);})); sel.value=guideJob;
+      sel.addEventListener('change',function(){ guideJob=sel.value; render(); });
+      body.appendChild(el('label',{class:'f',style:'margin-top:0'},['Checklist for'])); body.appendChild(sel);
+    } else if(cur){ body.appendChild(el('div',{style:'font-weight:600;margin-bottom:4px'},[cur.property+' \u00b7 '+nice(cur.date,{weekday:'short',month:'short',day:'numeric'})])); }
+    var st=cur?ckGet(cur.id):{}, list=listFor(cur), total=0, done=0;
+    list.forEach(function(sec){ sec[1].forEach(function(it){ total++; if(st[it[0]]) done++; }); });
+    var bar=el('div',{class:'ckbar'},[el('i',{style:'width:'+(total?Math.round(done/total*100):0)+'%'})]);
+    var cnt=el('div',{class:'note'},[done+' of '+total+' done']);
+    if(cur){ body.appendChild(bar); body.appendChild(cnt); }
+    list.forEach(function(sec){
+      body.appendChild(el('div',{class:'ckh'},[sec[0]]));
+      sec[1].forEach(function(it){
+        var cb=el('input',{type:'checkbox'}); cb.checked=!!st[it[0]]; if(!cur) cb.disabled=true;
+        var row=el('label',{class:'ck'+(cb.checked?' on':'')},[cb,el('span',{},[it[1]])]);
+        cb.addEventListener('change',function(){ if(!cur) return; st[it[0]]=cb.checked; ckSet(cur.id,st); row.className='ck'+(cb.checked?' on':''); done+=cb.checked?1:-1; bar.firstChild.style.width=Math.round(done/total*100)+'%'; cnt.textContent=done+' of '+total+' done'; });
+        body.appendChild(row);
+      });
+    });
+    if(cur) body.appendChild(el('button',{type:'button',style:'width:100%;margin-top:14px',onclick:function(){ tab='jobs'; render(); window.scrollTo(0,0); }},['Back to my jobs to mark as done']));
+    return box;
+  }
+  function renderReportFresh(){ tab='report'; render(); }
+  var repView='', xreqId='';
+  var XTYPES=['Grease trap cleaning','Deep cleaning','Mid-stay cleaning','Repair','Maintenance','Coordination / overseeing','Other'];
+  function renderExtraForm(){
+    var units=(data.allUnits&&data.allUnits.length?data.allUnits:data.units)||[];
+    if(!xreqId) xreqId='xr'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    var c=el('div',{class:'card',style:'margin-top:10px'});
+    c.appendChild(el('div',{class:'note',style:'margin-bottom:4px'},['Did a job that was not on your list? Send it here. Your manager approves it and it is added to your pay.']));
+    var tS=el('select',{},XTYPES.map(function(t){return el('option',{value:t},[t]);}));
+    var uS=el('select',{},units.map(function(u){return el('option',{value:u.id},[u.name]);}));
+    var dI=el('input',{type:'date',value:todayStr()});
+    var wI=el('input',{placeholder:'What did you do? e.g. cleaned grease trap under kitchen sink'});
+    var aI=el('input',{type:'number',inputmode:'decimal',min:'0',placeholder:'\u20B1 Agreed pay (leave empty if not sure)'});
+    function fld(l,x){ c.appendChild(el('label',{class:'f'},[l])); c.appendChild(x); }
+    fld('Job',tS); fld('Unit',uS); fld('Date',dI); fld('Details',wI); fld('Pay',aI);
+    var phWrap=el('div',{});
+    function drawPh(){ phWrap.innerHTML=''; var meta={pid:uS.value,bookingId:xreqId,label:tS.value+' \u00b7 '+((units.find(function(u){return u.id===uS.value;})||{}).name||'')}; phWrap.appendChild(el('label',{class:'f'},['\uD83D\uDCF7 Before and after photos'])); phWrap.appendChild(el('div',{class:'phrow'},[photoButton('j:'+xreqId,'before',meta,'Before'),photoButton('j:'+xreqId,'after',meta,'After')])); }
+    uS.addEventListener('change',drawPh); tS.addEventListener('change',drawPh); drawPh(); c.appendChild(phWrap);
+    var send=el('button',{type:'button',style:'width:100%;margin-top:14px'},['Send to manager']);
+    send.addEventListener('click',function(){
+      if(/grease/i.test(tS.value) && (!phCount('j:'+xreqId,'before')||!phCount('j:'+xreqId,'after')) && !confirm('Grease trap: please send BEFORE and AFTER photos.\n\nSend anyway?')) return;
+      send.disabled=true; send.textContent='Sending\u2026';
+      sendReport({kind:'issue',propertyId:uS.value,text:tS.value+(wI.value.trim()?': '+wI.value.trim():''),extraReq:{id:xreqId,type:tS.value,date:dI.value||todayStr(),what:(tS.value+(wI.value.trim()?' \u2014 '+wI.value.trim():'')).slice(0,200),amount:Number(aI.value)||0},photo:null}).then(function(){
+        c.innerHTML=''; c.appendChild(el('div',{class:'ok-line'},['\u2713 Sent. Your manager will approve it and it will show in My pay.'])); xreqId='';
+        c.appendChild(el('button',{type:'button',class:'ghost',style:'margin-top:12px;width:100%',onclick:function(){ render(); }},['Report another extra job']));
+      }).catch(function(){ send.disabled=false; send.textContent='Send to manager'; toast('Could not send \u2014 check your internet and try again.'); });
+    });
+    c.appendChild(send);
+    app.appendChild(c);
+  }
+  function renderReportHub(){
+    var opts=[['problem','\u26a0\ufe0f','Problem or damage','Broken, missing, leaking, guest left something'],
+              ['extra','\uD83D\uDEE0\ufe0f','Extra job I did','Grease trap, deep cleaning, repair \u2014 added to your pay after approval'],
+              ['expense','\uD83E\uDDFE','I paid for something','Batteries, items bought, repairs \u2014 get reimbursed'],
+              ['supplies','\uD83D\uDCE6','Took from stockroom','Toiletries or supplies you placed in a unit']];
+    if(!repView){
+      app.appendChild(el('div',{class:'sec-h'},['What do you want to report?']));
+      opts.forEach(function(o){ app.appendChild(el('button',{type:'button',class:'bigchoice',onclick:function(){ repView=o[0]; render(); window.scrollTo(0,0); }},[el('span',{class:'bc-i'},[o[1]]),el('span',{class:'bc-t'},[el('b',{},[o[2]]),el('span',{},[o[3]])]),el('span',{class:'bc-a'},['\u203a'])])); });
+      return;
+    }
+    var cur=opts.find(function(o){return o[0]===repView;})||opts[0];
+    app.appendChild(el('a',{href:'#',class:'back',onclick:function(ev){ ev.preventDefault(); repView=''; render(); window.scrollTo(0,0); }},['\u2039 Back to Report']));
+    app.appendChild(el('div',{class:'sec-h',style:'margin-top:6px'},[cur[1]+' '+cur[2]]));
+    if(repView==='problem') renderReport(); else if(repView==='expense') renderExpenseForm(); else if(repView==='extra') renderExtraForm(); else renderSupplies(true);
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

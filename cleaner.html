@@ -89,6 +89,12 @@
   .ui-a{display:inline-block;padding:7px 11px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;font-size:13px;background:#fff}
   .photo-prev{max-width:100%;border-radius:10px;margin-top:10px;display:block}
   label.f{display:block;font-size:13px;font-weight:500;margin:12px 0 6px}
+  .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
+  .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
+  .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
+  .pupd{margin-top:10px;border-left:2px solid var(--line);padding-left:10px;font-size:12.5px;color:var(--soft);display:flex;flex-direction:column;gap:4px}.pupd b{color:var(--ink);font-weight:600}
+  .pacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.pacts button{flex:1;min-width:120px}
+  .fixform{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
   .ok-line{color:var(--green);font-size:14px;font-weight:500}
   /* compact layer */
   #app{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
@@ -173,8 +179,9 @@
     appId:"1:857589911303:web:309e24e2878e1e2bb0ffa2"
   };
   var app=document.getElementById('app'), nav=document.getElementById('nav');
+  var MAINT_APP=/maintenance\.html$/i.test(location.pathname), TOKEN_KEY=MAINT_APP?'kaiaMaintToken':'kaiaCleanerToken';
   var token=new URLSearchParams(location.search).get('t')||'';
-  try{ if(token) localStorage.setItem('kaiaCleanerToken',token); else token=localStorage.getItem('kaiaCleanerToken')||''; }catch(e){}
+  try{ if(token) localStorage.setItem(TOKEN_KEY,token); else token=localStorage.getItem(TOKEN_KEY)||''; }catch(e){}
   if(token && !/[?&]t=/.test(location.search)){ try{ history.replaceState(null,'',location.pathname+'?t='+encodeURIComponent(token)); }catch(e){} }
   var db=null, data=null, tab='jobs';
   var doneLocal={}; try{ doneLocal=JSON.parse(localStorage.getItem('kaiaCleanerDone:'+token)||'{}'); }catch(e){}
@@ -198,7 +205,7 @@
     app.appendChild(el('h1',{},['Welcome!']));
     app.appendChild(el('div',{class:'card',style:'margin-top:14px'},[
       el('div',{class:'note',style:'margin-bottom:10px'},['Paste the link your manager sent you (only needed once on this phone).']), inp,
-      el('button',{type:'button',style:'width:100%;margin-top:10px',onclick:function(){ var m=String(inp.value).match(/[?&]t=([a-z0-9]+)/i); var t2=m?m[1]:String(inp.value).trim(); if(!/^[a-z0-9]{8,40}$/i.test(t2)){ toast('That link doesn\u2019t look right.'); return; } try{ localStorage.setItem('kaiaCleanerToken',t2); }catch(e){} location.href=location.pathname+'?t='+t2; }},['Continue'])]));
+      el('button',{type:'button',style:'width:100%;margin-top:10px',onclick:function(){ var m=String(inp.value).match(/[?&]t=([a-z0-9]+)/i); var t2=m?m[1]:String(inp.value).trim(); if(!/^[a-z0-9]{8,40}$/i.test(t2)){ toast('That link doesn\u2019t look right.'); return; } try{ localStorage.setItem(TOKEN_KEY,t2); }catch(e){} location.href=location.pathname+'?t='+t2; }},['Continue'])]));
   }
   try{ if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG); db=firebase.firestore(); }catch(e){ fail('Could not connect. Check your internet and reload.'); return; }
 
@@ -254,13 +261,16 @@
   function diffJobs(){
     var t=todayStr(), cur={};
     (data.jobs||[]).forEach(function(j){ if(j.date>=t) cur[j.id+'|'+j.kind]={d:j.date,l:jobLabel(j)}; });
+    (data.problems||[]).forEach(function(p){ if(p.status!=='fixed') cur['p|'+p.id]={d:'p',l:(p.priority==='urgent'?'\u26a1 Urgent \u2014 ':'')+String(p.property).split(' | ')[0]+': '+String(p.text||'').slice(0,60)}; });
     var prev=null; try{ prev=JSON.parse(localStorage.getItem('kaiaSeen:'+token)||'null'); }catch(e){}
     if(prev){
       var add=[];
       Object.keys(cur).forEach(function(k){ var c=cur[k], p=prev[k];
-        if(!p) add.push({t:'new',txt:'New job: '+c.l+' \u2014 '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})});
+        if(!p && k.indexOf('p|')===0) add.push({t:'prob',txt:'New problem to fix: '+c.l});
+        else if(k.indexOf('p|')===0) return;
+        else if(!p) add.push({t:'new',txt:'New job: '+c.l+' \u2014 '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})});
         else if(p.d!==c.d) add.push({t:'move',txt:'Date changed: '+c.l+' \u2014 now '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})+' (was '+nice(p.d,{month:'short',day:'numeric'})+')'}); });
-      Object.keys(prev).forEach(function(k){ var p=prev[k]; if(k!=='__pay' && !cur[k] && p && p.d>=t) add.push({t:'gone',txt:'Cancelled: '+p.l+' \u2014 '+nice(p.d,{weekday:'short',month:'short',day:'numeric'})}); });
+      Object.keys(prev).forEach(function(k){ var p=prev[k]; if(k!=='__pay' && k.indexOf('p|')!==0 && !cur[k] && p && p.d>=t) add.push({t:'gone',txt:'Cancelled: '+p.l+' \u2014 '+nice(p.d,{weekday:'short',month:'short',day:'numeric'})}); });
       var pay=data.weeks&&data.weeks[0]?data.weeks[0].total:0;
       if(prev.__pay!==undefined && pay>prev.__pay) add.push({t:'pay',txt:'Your pay this week is now '+peso(pay)});
       add.forEach(function(a){ a.at=new Date().toISOString(); a.read=false; notifs.unshift(a); });
@@ -278,8 +288,8 @@
   function bellPanel(){
     var c=el('div',{class:'card bellp'});
     c.appendChild(el('div',{style:'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'},[el('b',{style:'font-size:16px'},['Notifications']),el('a',{href:'#',style:'color:var(--accent);text-decoration:none;font-size:13px',onclick:function(ev){ ev.preventDefault(); notifs.forEach(function(n){n.read=true;}); bellOpen=false; saveNotifs(); render(); }},['Mark all as read'])]));
-    if(!notifs.length) c.appendChild(el('div',{class:'note'},['No updates yet. New jobs, date changes and cancellations will show here.']));
-    var IC={'new':'\uD83C\uDD95','move':'\uD83D\uDCC5','gone':'\u274C','pay':'\uD83D\uDCB0'};
+    if(!notifs.length) c.appendChild(el('div',{class:'note'},[isMaint()?'No updates yet. New problems to fix will show here.':'No updates yet. New jobs, date changes and cancellations will show here.']));
+    var IC={'prob':'\uD83D\uDD27','new':'\uD83C\uDD95','move':'\uD83D\uDCC5','gone':'\u274C','pay':'\uD83D\uDCB0'};
     notifs.slice(0,20).forEach(function(n){ c.appendChild(el('div',{class:'bn'+(n.read?'':' unread'),onclick:function(){ n.read=true; bellOpen=false; tab=n.t==='pay'?'pay':'jobs'; saveNotifs(); render(); window.scrollTo(0,0); }},[el('span',{class:'bn-i'},[IC[n.t]||'\u2022']),el('span',{style:'flex:1'},[n.txt,el('span',{class:'bn-t'},[timeAgo(n.at)])])])); });
     return c;
   }
@@ -298,9 +308,12 @@
     app.appendChild(el('div',{class:'sub'},[el('a',{href:'#',style:'float:right;color:var(--accent);text-decoration:none',onclick:function(ev){ ev.preventDefault(); getOnce(); toast('Refreshed'); }},['\u21bb Refresh']),'Updated '+(data.updatedAt?new Date(data.updatedAt).toLocaleString('en-PH',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'')]));
     if(bellOpen) app.appendChild(bellPanel());
     if(tab==='supplies'){ tab='report'; repView='supplies'; }
-    if(tab==='jobs') renderJobs(); else if(tab==='pay') renderPay(); else if(tab==='guide') renderGuide(); else renderReportHub();
+    if(isMaint()){ if(tab==='jobs') renderMaintJobs(); else if(tab==='pay') renderPay(); else if(tab==='guide') renderMaintUnits(); else renderReportHub(); }
+    else if(tab==='jobs') renderJobs(); else if(tab==='pay') renderPay(); else if(tab==='guide') renderGuide(); else renderReportHub();
     nav.innerHTML=''; nav.style.display='flex';
-    [['jobs','My jobs','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],['report','Report','<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'],['pay','My pay','<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'],['guide','Guide','<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>']].forEach(function(t){
+    var NAVT=[['jobs','My jobs','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],['report','Report','<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'],['pay','My pay','<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'],['guide','Guide','<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>']];
+    if(isMaint()){ NAVT[0]=['jobs','To fix','<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>']; NAVT[3]=['guide','Units',NAVT[3][2]]; }
+    NAVT.forEach(function(t){
       nav.appendChild(el('button',{class:tab===t[0]?'on':'',onclick:function(){ tab=t[0]; render(); window.scrollTo(0,0); }},[icon(t[2]),t[1]]));
     });
   }
@@ -474,6 +487,79 @@
     });
     var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['When you are at the unit'])); app.appendChild(mc); }
     if(nc) app.appendChild(nc);
+  }
+  // ================= Maintenance app (maintenance.html, or a staff member with the Maintenance role) =================
+  function isMaint(){ return MAINT_APP || (data && data.role==='maintenance'); }
+  var fixLocal={}; try{ fixLocal=JSON.parse(localStorage.getItem('kaiaFix:'+token)||'{}'); }catch(e){}
+  var probView='open', fixForm=null;
+  var MST={assigned:'New',seen:'New',working:'Working on it',parts:'Needs parts / help',fixed:'Fixed'};
+  function probStatus(p){ var l=fixLocal[p.id]; if(l && (!p.updates.length || new Date(l.at)>new Date((p.updates[p.updates.length-1]||{}).at||0))) return l.status; return p.status||'assigned'; }
+  function sendFix(p,status,note,cost,own,photo){
+    return sendReport({kind:'issue',propertyId:p.pid||'',text:'Fix update ('+status+'): '+String(note||'').slice(0,200),fix:{issueId:p.id,status:status,note:String(note||'').slice(0,400),cost:Math.abs(Number(cost)||0),own:!!own},photo:photo||null}).then(function(){
+      fixLocal[p.id]={status:status,at:new Date().toISOString()}; try{ localStorage.setItem('kaiaFix:'+token,JSON.stringify(fixLocal)); }catch(e){} });
+  }
+  function fixFormBox(p,status){
+    var c=el('div',{class:'fixform'});
+    var nt=el('textarea',{placeholder:status==='fixed'?'What did you do? e.g. replaced the faucet washer, tested OK':'What do you need? e.g. new breaker 20A, need electrician',style:'min-height:70px'});
+    c.appendChild(el('label',{class:'f'},[status==='fixed'?'What was done':'What is needed'])); c.appendChild(nt);
+    var cost=el('input',{type:'number',min:'0',inputmode:'decimal',placeholder:'0'}), own=el('input',{type:'checkbox',style:'width:20px;height:20px;margin:0;flex:none'});
+    if(status==='fixed'){ c.appendChild(el('label',{class:'f'},['Amount spent on parts \u20B1 (if any)'])); c.appendChild(cost); c.appendChild(el('label',{style:'display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px'},[own,el('span',{},['I paid from my own money (to be reimbursed)'])])); }
+    var file=el('input',{type:'file',accept:'image/*',capture:'environment',style:'display:none'}), prev=el('img',{class:'photo-prev',style:'display:none',alt:''}), photo=null;
+    var addP=el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:10px'},[status==='fixed'?'\uD83D\uDCF7 Add photo after fixing':'\uD83D\uDCF7 Add a photo']);
+    addP.addEventListener('click',function(){ file.click(); }); file.addEventListener('change',function(){ var f=file.files[0]; if(!f) return; shrink(f,1100,0.6).then(function(d){ photo=d; prev.src=d; prev.style.display='block'; addP.textContent='Change photo'; }); });
+    c.appendChild(addP); c.appendChild(file); c.appendChild(prev);
+    var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},[status==='fixed'?'\u2705 Send: Fixed':'Send to manager']);
+    send.addEventListener('click',function(){ if(!nt.value.trim()){ nt.focus(); toast(status==='fixed'?'Please write what you did.':'Please write what you need.'); return; }
+      send.disabled=true; send.textContent='Sending\u2026';
+      sendFix(p,status,nt.value.trim(),status==='fixed'?cost.value:0,own.checked,photo).then(function(){ fixForm=null; toast(status==='fixed'?'Sent \u2014 thank you!':'Sent to manager'); render(); }).catch(function(){ send.disabled=false; send.textContent='Try again'; toast('Could not send \u2014 check your internet.'); }); });
+    c.appendChild(send);
+    c.appendChild(el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ fixForm=null; render(); }},['Cancel']));
+    return c;
+  }
+  function probCard(p){
+    var st=probStatus(p), done=st==='fixed';
+    var c=el('div',{class:'card prob'+(p.priority==='urgent'&&!done?' urgent':'')+(done?' done':'')});
+    c.appendChild(el('div',{style:'display:flex;justify-content:space-between;gap:8px;align-items:flex-start'},[
+      el('div',{},[el('div',{style:'font-weight:600;font-size:16px'},[String(p.property).split(' | ')[0]]),el('div',{class:'note'},['Reported by '+(p.by||'?')+' \u00b7 '+timeAgo(p.at)])]),
+      el('span',{class:'pst ps-'+st},[(p.priority==='urgent'&&!done?'\u26a1 Urgent \u00b7 ':'')+(MST[st]||st)])]));
+    c.appendChild(el('div',{style:'font-size:15px;margin-top:8px;white-space:pre-line;line-height:1.45'},[p.text||'']));
+    if(p.photo) c.appendChild(el('img',{src:p.photo,class:'photo-prev',style:'display:block',alt:'Photo of the problem'}));
+    else if(p.hadPhoto) c.appendChild(el('div',{class:'note',style:'margin-top:6px'},['\uD83D\uDCF7 There is a photo \u2014 ask your manager if you need it.']));
+    if(p.due&&!done) c.appendChild(el('div',{class:'badge sd'},['Fix by '+nice(p.due,{weekday:'short',month:'short',day:'numeric'})]));
+    if(p.note) c.appendChild(el('div',{class:'mnote'},['\uD83D\uDCDD From manager: '+p.note]));
+    var ui=unitInfoBox(p.pid,false); if(ui) c.appendChild(ui);
+    if((p.updates||[]).length){ var h=el('div',{class:'pupd'}); p.updates.forEach(function(u){ h.appendChild(el('div',{},[el('b',{},[MST[u.status]||u.status]),' \u00b7 '+(u.by||'')+' \u00b7 '+timeAgo(u.at)+(u.note?' \u2014 '+u.note:'')+(u.cost?' \u00b7 '+peso(u.cost):'')])); }); c.appendChild(h); }
+    if(fixForm && fixForm.id===p.id){ c.appendChild(fixFormBox(p,fixForm.status)); return c; }
+    if(!done){
+      var acts=el('div',{class:'pacts'});
+      if(st!=='working') acts.appendChild(el('button',{type:'button',class:'ghost',onclick:function(ev){ var b=ev.currentTarget; b.disabled=true; sendFix(p,'working','').then(function(){ toast('Manager can see you are working on it'); render(); }).catch(function(){ b.disabled=false; toast('Could not send \u2014 check your internet.'); }); }},['\uD83D\uDEE0 Working on it']));
+      acts.appendChild(el('button',{type:'button',class:'ghost',onclick:function(){ fixForm={id:p.id,status:'parts'}; render(); }},['\uD83E\uDDF0 Need parts / help']));
+      acts.appendChild(el('button',{type:'button',onclick:function(){ fixForm={id:p.id,status:'fixed'}; render(); }},['\u2705 Fixed']));
+      c.appendChild(acts);
+    }
+    return c;
+  }
+  function renderMaintJobs(){
+    var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ app.appendChild(nc); nc=null; }
+    var all=data.problems||[], open=all.filter(function(p){return probStatus(p)!=='fixed';}), fixed=all.filter(function(p){return probStatus(p)==='fixed';});
+    var urg=open.filter(function(p){return p.priority==='urgent';}).length;
+    var hero=el('div',{class:'hero'});
+    hero.appendChild(el('div',{class:'hero-top'},[el('span',{},open.length?[el('b',{},[String(open.length)]),' problem'+(open.length>1?'s':'')+' to fix']:['Nothing to fix right now'])]));
+    hero.appendChild(el('div',{class:'hero-sub'},[open.length?(urg?'\u26a1 '+urg+' urgent \u2014 do those first':'Tap a problem to see the unit info and send updates'):'New problems from the cleaners or your manager will show here.']));
+    app.appendChild(hero);
+    var seg=el('div',{class:'seg'}); [['open','To fix',open.length],['fixed','Fixed',0]].forEach(function(x){ seg.appendChild(el('button',{type:'button',class:probView===x[0]?'on':'',onclick:function(){ probView=x[0]; fixForm=null; render(); }},[x[1],x[2]?el('span',{class:'cnt'},[String(x[2])]):null])); });
+    app.appendChild(seg);
+    var list=probView==='open'?open.slice().sort(function(a,b){ return (b.priority==='urgent')-(a.priority==='urgent') || String(a.due||'9').localeCompare(String(b.due||'9')) || String(a.at).localeCompare(String(b.at)); }):fixed;
+    if(!list.length) app.appendChild(el('div',{class:'empty'},[probView==='open'?'No problems to fix. \uD83D\uDC4D':'Nothing fixed in the last 7 days yet.']));
+    list.forEach(function(p){ app.appendChild(probCard(p)); });
+    var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['Scheduled maintenance'])); app.appendChild(mc); }
+    if(nc) app.appendChild(nc);
+  }
+  function renderMaintUnits(){
+    var ids=Object.keys(data.unitInfo||{});
+    app.appendChild(el('div',{class:'sec-h',style:'margin-top:16px'},['Units \u2014 address, door, Wi-Fi, contacts']));
+    if(!ids.length) app.appendChild(el('div',{class:'empty'},['Your manager hasn\u2019t added unit info yet.']));
+    ids.forEach(function(id){ var i=data.unitInfo[id]; var b=unitInfoBox(id,false); if(!b) return; var s=b.querySelector('summary'); if(s) s.textContent=String(i.name||'Unit').split(' | ')[0]; app.appendChild(b); });
   }
   // ---- which unit to clean first ----
   function priority(j){
