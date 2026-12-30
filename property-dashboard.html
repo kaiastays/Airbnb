@@ -4708,6 +4708,9 @@ body.role-ops .fin{display:none!important}
   }
 
   // ================= Unit info cards =================
+  var GUIDE_SEED=[]; // loaded from your private kaia-unit-guides.json file (not stored in this public page)
+  function guideMatches(){ var used={}; return GUIDE_SEED.map(function(g){ var re=g.match instanceof RegExp?g.match:new RegExp(g.match,g.flags||'i'); var p=props.find(function(x){ return !used[x.id] && re.test((x.name||'')+' '+(x.shortcut||'')); }); if(p) used[p.id]=1; return {g:g,p:p}; }); }
+  function fillFromGuides(overwrite){ var n=0, f=0; guideMatches().forEach(function(m){ if(!m.p) return; m.p.info=m.p.info||{}; var ch=false; Object.keys(m.g.info).forEach(function(k){ if(overwrite || !String(m.p.info[k]||'').trim()){ m.p.info[k]=m.g.info[k]; ch=true; f++; } }); if(ch) n++; }); return {units:n,fields:f}; }
   var uiUnit='';
   function unitInfo(pid){ var p=props.find(function(x){return x.id===pid;}); return (p&&p.info)||{}; }
   function guestInfoText(pid){
@@ -4718,7 +4721,11 @@ body.role-ops .fin{display:none!important}
     if(i.wifiName) L.push('\uD83D\uDCF6 Wi-Fi: '+i.wifiName+(i.wifiPass?' \u00b7 Password: '+i.wifiPass:''));
     if(i.parking) L.push('\uD83D\uDE97 Parking: '+i.parking);
     if(i.trash) L.push('\uD83D\uDDD1 Trash: '+i.trash);
+    if(i.guide) { L.push(''); L.push('Around the unit:'); L.push(i.guide); }
+    if(i.amenities) { L.push(''); L.push('Amenities: '+i.amenities); }
     if(i.rules) { L.push(''); L.push('House rules:'); L.push(i.rules); }
+    if(i.fees) { L.push(''); L.push('Just so you know:'); L.push(i.fees); }
+    if(i.checkoutList) { L.push(''); L.push('Before you check out:'); L.push(i.checkoutList.split('\n').map(function(x){return '\u2610 '+x;}).join('\n')); }
     L.push(''); L.push('Message us anytime if you need anything. Enjoy your stay!');
     return L.join('\n');
   }
@@ -4726,6 +4733,17 @@ body.role-ops .fin{display:none!important}
     panel.appendChild(el('div',{class:'section-title'},['Unit info cards']));
     panel.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft);margin:-4px 0 12px;max-width:720px'},['Save each unit\u2019s details once. Cleaners see them on their jobs (Wi-Fi, door code, contacts), and you can copy a guest welcome message.']));
     if(!props.length){ panel.appendChild(el('div',{class:'empty'},['Add properties first.'])); return; }
+    if(!GUIDE_SEED.length){ var fi=el('input',{type:'file',accept:'.json,application/json',style:'display:none'});
+      fi.addEventListener('change',function(){ var f=fi.files[0]; if(!f) return; var r=new FileReader(); r.onload=function(){ try{ var d=JSON.parse(r.result); if(d.kind!=='kaia-unit-guides'||!Array.isArray(d.units)) throw new Error('not a KAIA unit guide file'); GUIDE_SEED=d.units; render(); }catch(e){ alert('Could not read the file: '+e.message); } }; r.readAsText(f); });
+      panel.appendChild(el('div',{class:'hsec',style:'max-width:820px'},[el('h3',{},['\uD83D\uDCC4 Import details from your house guides']),el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin-bottom:8px'},['Choose the kaia-unit-guides.json file to fill in Wi-Fi, address, rules, amenities, fees and check-out steps for your units. The details are saved in your private dashboard data, not on the website.']),fi,el('button',{type:'button',class:'small',onclick:function(){ fi.click(); }},['Choose file'])])); }
+    if(GUIDE_SEED.length) (function(){ var ms=guideMatches(), found=ms.filter(function(m){return m.p;}), missing=ms.filter(function(m){return !m.p;});
+      var empty=found.filter(function(m){ return Object.keys(m.g.info).some(function(k){ return !String((m.p.info||{})[k]||'').trim(); }); });
+      var gb=el('div',{class:'hsec',style:'max-width:820px;border-color:var(--accent);background:var(--accent-l)'},[el('h3',{},['\uD83D\uDCC4 Details from your printed house guides'])]);
+      gb.appendChild(el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin-bottom:8px;line-height:1.5'},['Wi-Fi, address, trash, house rules, around the unit, amenities, fees and check-out steps for '+found.length+' units: '+found.map(function(m){return propShort(m.p.id);}).join(', ')+'.'+(missing.length?' Not matched to a unit: '+missing.map(function(m){return m.g.label;}).join(', ')+'.':'')]));
+      gb.appendChild(el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},[
+        el('button',{type:'button',class:'small',onclick:function(){ var r=fillFromGuides(false); save('properties',props).then(function(){ alert('Filled '+r.fields+' empty fields in '+r.units+' units. Nothing you already typed was changed.'); render(); }); }},[empty.length?'Fill empty fields ('+empty.length+' units)':'All filled \u2713']),
+        el('button',{type:'button',class:'small ghost',onclick:function(){ if(!confirm('Replace the details of these '+found.length+' units with the house guide versions? Anything typed in those fields will be overwritten.')) return; var r=fillFromGuides(true); save('properties',props).then(function(){ render(); }); }},['Replace with guide details'])]));
+      panel.appendChild(gb); })();
     if(!uiUnit || !props.some(function(p){return p.id===uiUnit;})) uiUnit=props[0].id;
     var sel=el('select',{},props.map(function(p){ var i=p.info||{}; var n=['wifiName','door','address'].filter(function(k){return i[k];}).length; return el('option',{value:p.id},[propShort(p.id)+(n?'':' \u2014 not filled in')]); }));
     sel.value=uiUnit; sel.addEventListener('change',function(){ uiUnit=sel.value; render(); });
@@ -4742,6 +4760,10 @@ body.role-ops .fin{display:none!important}
       fld('Address',inp('address','Building, unit no., street, city'),true),fld('Google Maps link',inp('mapUrl','https://maps.app.goo.gl/\u2026'),true),
       fld('Trash / garbage area',inp('trash','e.g. Garbage room, 3rd floor near elevator'),true),
       fld('House rules (for guests)',inp('rules','No smoking \u00b7 No parties \u00b7 Quiet hours 10 PM\u20137 AM','area'),true),
+      fld('Around the unit / good to know',inp('guide','TV, stove, hot water, aircon, intercom\u2026','area'),true),
+      fld('Pool, gym & amenities',inp('amenities','Floor, hours, fees','area'),true),
+      fld('Just so you know (fees)',inp('fees','Lost key \u20B12,000\nExtra towel \u20B1300\u2026','area'),true),
+      fld('Check-out checklist',inp('checkoutList','One step per line','area'),true),
       fld('Notes for cleaners only',inp('cleanerNotes','e.g. Spare linens in top cabinet; aircon breaker is left of the door','area'),true)]));
     box.appendChild(el('div',{style:'font-weight:600;font-size:13.5px;margin:14px 0 6px'},['Emergency & building contacts']));
     var cw=el('div');
