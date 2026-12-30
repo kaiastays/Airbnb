@@ -2713,15 +2713,19 @@ body.role-ops .fin{display:none!important}
         if(ids.length<1){ alert('Tick at least one unit to split this expense.'); return; }
         var tot=Math.round(Number(amount||0)), totA=actualCost?Math.round(Number(actualCost)):null, n=ids.length, grp=uid();
         var each=Math.floor(tot/n), rem=tot-each*n, eachA=totA!=null?Math.floor(totA/n):null, remA=totA!=null?totA-eachA*n:0;
-        ids.forEach(function(pid,ix){ expenses.push({id:uid(),propertyId:pid,category:category,item:item,amount:each+(ix<rem?1:0),actualCost:totA!=null?eachA+(ix<remA?1:0):null,ownExpense:ownExpense,hasReceipt:hasReceipt,date:date,note:(note?note+' \u00b7 ':'')+'Split '+(ix+1)+'/'+n+' of '+fmt(tot),splitGroup:grp}); });
-        save('expenses',expenses); form.reset(); splitBox.style.display='none'; render();
+        var made=[]; ids.forEach(function(pid,ix){ made.push({id:uid(),propertyId:pid,category:category,item:item,amount:each+(ix<rem?1:0),actualCost:totA!=null?eachA+(ix<remA?1:0):null,ownExpense:ownExpense,hasReceipt:hasReceipt,date:date,note:(note?note+' \u00b7 ':'')+'Split '+(ix+1)+'/'+n+' of '+fmt(tot),splitGroup:grp}); }); made.forEach(function(x){ expenses.push(x); });
+        var rf2=[].slice.call(rcptFile.files||[]);
+        save('expenses',expenses); form.reset(); splitBox.style.display='none'; render(); if(rf2.length) attachExpenseReceipt(made,null,rf2);
         try{ toast('Split into '+n+' units \u2014 '+fmt(each)+' each'); }catch(e){}
         return;
       }
-      expenses.push({id:uid(),propertyId:propertyId,category:category,item:item,amount:Number(amount||0),actualCost:actualCost?Number(actualCost):null,ownExpense:ownExpense,hasReceipt:hasReceipt,date:date,note:note});
+      var ne={id:uid(),propertyId:propertyId,category:category,item:item,amount:Number(amount||0),actualCost:actualCost?Number(actualCost):null,ownExpense:ownExpense,hasReceipt:hasReceipt,date:date,note:note};
+      expenses.push(ne);
       save('expenses',expenses);
+      var rf=[].slice.call(rcptFile.files||[]);
       form.reset();
       render();
+      if(rf.length) attachExpenseReceipt([ne],null,rf);
     }});
     var propSel=propSelect('propertyId');
     propSel.appendChild(el('option',{value:'__split'},['\u2795 Split across several units\u2026']));
@@ -2768,6 +2772,8 @@ body.role-ops .fin{display:none!important}
         'Receipt on file'
       ])
     ]));
+    var rcptFile=el('input',{type:'file',accept:'image/*,.pdf',multiple:'multiple'});
+    form.appendChild(el('div',{class:'field',style:'flex:1 1 100%'},[el('label',{},['\uD83E\uDDFE Receipt / screenshot of payment (optional) \u2014 saved to Google Drive, organized by owner and month']),rcptFile]));
     form.appendChild(el('button',{type:'submit'},['Add expense']));
     panel.appendChild(form);
 
@@ -2820,7 +2826,7 @@ body.role-ops .fin{display:none!important}
         el('td',{class:'mono'},[fmt(e.amount)]),
         el('td',{class:'mono'},[(e.actualCost!==undefined&&e.actualCost!==null)?fmt(e.actualCost):'\u2014']),
         el('td',{},[e.ownExpense?el('span',{class:'badge',style:'background:var(--teal-l);color:var(--teal-dark)'},['You']):el('span',{class:'badge',style:'background:var(--line-soft);color:var(--ink-soft)'},['Owner'])]),
-        el('td',{},[e.photo?el('button',{type:'button',class:'small ghost',onclick:function(){ var w=window.open(''); loadReportPhoto(e.photo,{set src(v){ if(w) w.document.write('<img src="'+v+'" style="max-width:100%">'); }, style:{}}); }},['\uD83D\uDCF7 Photo']):(e.hasReceipt?el('span',{class:'badge',style:'background:var(--green-l);color:var(--green)'},['On file']):el('span',{style:'color:var(--ink-soft);font-size:12px'},['\u2014']))]),
+        el('td',{},[(e.receipts||[]).length?el('span',{},(e.receipts||[]).map(function(x,i){ return el('a',{href:x.url,target:'_blank',rel:'noopener',style:'margin-right:6px;font-size:12px'},['\uD83D\uDCCE'+(e.receipts.length>1?(i+1):'')]); }).concat([el('button',{type:'button',class:'small ghost',style:'padding:2px 8px',onclick:function(){ attachExpenseReceipt([e]); }},['+'])])):el('button',{type:'button',class:'small ghost',onclick:function(){ attachExpenseReceipt([e]); }},['\uD83D\uDCCE Add']),' ',e.photo?el('button',{type:'button',class:'small ghost',onclick:function(){ var w=window.open(''); loadReportPhoto(e.photo,{set src(v){ if(w) w.document.write('<img src="'+v+'" style="max-width:100%">'); }, style:{}}); }},['\uD83D\uDCF7 Photo']):(e.hasReceipt?el('span',{class:'badge',style:'background:var(--green-l);color:var(--green)'},['On file']):el('span',{style:'color:var(--ink-soft);font-size:12px'},['\u2014']))]),
         el('td',{},[e.note||'\u2014']),
         el('td',{},[el('button',{class:'small ghost',onclick:function(){
           expenses=expenses.filter(function(x){return x.id!==e.id;});
@@ -2973,7 +2979,7 @@ body.role-ops .fin{display:none!important}
       if(e.ownExpense) return; // paid personally by the manager, never billed to the owner
       var bk=bucketFor(e.category), amt=Number(e.amount||0);
       buckets[bk] += amt;
-      if(amt){ (bucketItems[bk]=bucketItems[bk]||[]).push({label:String(e.item||e.category||'Expense').slice(0,80)+(propertyId==='ALL'||/^owner:/.test(propertyId)?' \u00b7 '+propShort(e.propertyId):''), date:new Date(String(e.date)+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}), amount:amt}); }
+      if(amt){ (bucketItems[bk]=bucketItems[bk]||[]).push({label:String(e.item||e.category||'Expense').slice(0,80)+(propertyId==='ALL'||/^owner:/.test(propertyId)?' \u00b7 '+propShort(e.propertyId):''), date:new Date(String(e.date)+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}), amount:amt, receipts:(e.receipts||[]).map(function(x){return x.url;}).slice(0,5)}); }
     });
 
     // Staff costs that belong to the property (e.g. Balai Haraya): guest supervision per booking + fixed weekly staff pay
@@ -3123,14 +3129,19 @@ body.role-ops .fin{display:none!important}
 
   var wsEditId=null, rxEditId=null, rxAdding=false, lastDriveMsg='', driveExtra=null;
   // ---- Airbnb / Booking.com earnings & calendar screenshots for the owner (per owner, per month) ----
-  var EARN_KINDS=[['airbnb_earn','Airbnb earnings'],['airbnb_cal','Airbnb calendar'],['booking_earn','Booking.com earnings'],['booking_cal','Booking.com calendar'],['other','Other proof']];
+  var EARN_KINDS=[['airbnb_earn','Airbnb earnings'],['airbnb_cal','Airbnb calendar'],['booking_earn','Booking.com earnings'],['booking_cal','Booking.com calendar'],['remit','Bank remittance to owner'],['other','Other proof']];
+  var DRIVE_SUB={remit:'3 Remittance to owner',exp:'2 Expense receipts'}; function driveSub(kind){ return DRIVE_SUB[kind]||'1 Airbnb & Booking.com'; }
+  function ownerOfProp(pid){ var p=props.find(function(x){return x.id===pid;}); return (p&&(p.ownerName||'').trim())||'No owner'; }
   function earnProofsFor(owner,mk){ var a=ownerAccounts[owner]; return (a && a.earnProofs && a.earnProofs[mk]) || []; }
   function earnProofCard(owner,mk,scope){
     var list=earnProofsFor(owner,mk), mLabel=new Date(mk+'-01T00:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'});
     var c=el('div',{style:'background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;max-width:560px;margin-bottom:16px'});
     c.appendChild(el('div',{style:'font-weight:500;font-size:14px'},['\uD83D\uDCF8 Earnings & calendar screenshots \u2014 '+mLabel]));
-    c.appendChild(el('div',{style:'font-size:12px;color:var(--muted);margin:2px 0 10px'},['Proof from Airbnb and Booking.com for '+owner+'. Saved to Google Drive \u2192 KAIA Owner Proofs \u2192 '+owner+' \u2192 '+mk+', and shown in the owner portal for this month.']));
+    c.appendChild(el('div',{style:'font-size:12px;color:var(--muted);margin:2px 0 10px'},['Proof from Airbnb and Booking.com, and your bank remittance, for '+owner+'. Saved in Google Drive \u2192 KAIA Owner Proofs \u2192 '+owner+' \u2192 '+mk+' (folders: 1 Airbnb & Booking.com \u00b7 2 Expense receipts \u00b7 3 Remittance to owner), and shown in the owner portal for this month.']));
     var units=reportScopeProps(scope);
+    var fu=((ownerAccounts[owner]||{}).driveFolders||{})[mk]; if(fu) c.appendChild(el('a',{href:fu,target:'_blank',rel:'noopener',style:'display:inline-block;font-size:12.5px;margin-bottom:6px'},['\uD83D\uDCC2 Open this month\u2019s folder in Drive']));
+    var mexp=expenses.filter(function(e){ return monthKey(e.date)===mk && units.some(function(p){return p.id===e.propertyId;}) && !e.ownExpense; }), nrc=mexp.filter(function(e){return (e.receipts||[]).length;}).length;
+    if(mexp.length) c.appendChild(el('div',{style:'font-size:12.5px;margin-bottom:6px;color:'+(nrc<mexp.length?'var(--rust)':'var(--accent)')},['\uD83E\uDDFE Expense receipts: '+nrc+' of '+mexp.length+' expenses have a receipt or screenshot'+(nrc<mexp.length?' \u2014 add them in More \u2192 Expenses (\uD83D\uDCCE on each line)':' \u2713')]));
     EARN_KINDS.forEach(function(k){
       var mine=list.filter(function(x){return x.kind===k[0];});
       var row=el('div',{style:'display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line-soft,#eee);flex-wrap:wrap'},[el('div',{style:'flex:1;min-width:150px;font-size:13.5px'},[k[1],mine.length?el('span',{style:'margin-left:6px;color:var(--accent);font-size:12px'},['\u2713 '+mine.length]):el('span',{style:'margin-left:6px;color:var(--muted);font-size:12px'},['not yet'])])]);
@@ -3140,13 +3151,27 @@ body.role-ops .fin{display:none!important}
         var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*,.pdf'; inp.multiple=true;
         inp.onchange=function(){ var fs=[].slice.call(inp.files||[]); if(!fs.length) return; up.disabled=true; up.textContent='Saving\u2026';
           fs.reduce(function(pr,f){ return pr.then(function(){ return fileToDataUrl(f).then(function(data){ if(data.length>35000000) throw new Error(f.name+' is too big');
-              return scriptPost({saveProof:{owner:owner,folders:[owner,mk],month:mk,name:k[1]+(unit?' '+unit:'')+' - '+f.name,data:data}}); }).then(function(d){
+              return scriptPost({saveProof:{owner:owner,folders:[owner,mk,driveSub(k[0])],month:mk,name:k[1]+(unit?' '+unit:'')+' - '+f.name,data:data}}); }).then(function(d){ ownerFolderUrl(owner,mk,d.folderUrl,k[0]);
               var a=ownerAccounts[owner]=ownerAccounts[owner]||{}; a.earnProofs=a.earnProofs||{}; a.earnProofs[mk]=(a.earnProofs[mk]||[]).concat([{kind:k[0],label:k[1],unit:unit||'',url:d.url,name:f.name,at:new Date().toISOString()}]); }); }); },Promise.resolve())
           .then(function(){ save('ownerAccounts',ownerAccounts); pushEarnProofs(owner,mk); try{ toast('Saved to Google Drive'); }catch(e){} render(); })
           .catch(function(e){ save('ownerAccounts',ownerAccounts); alert('Could not save to Google Drive: '+e.message+'\n\nMake sure your Google script is updated to version '+SCRIPT_VERSION+'.'); render(); }); };
         inp.click(); });
       row.appendChild(up); c.appendChild(row); });
     return c;
+  }
+  function ownerFolderUrl(owner,mk,subUrl,kind){ /* remember the month folder link (parent of the sub-folder is not returned, so keep the sub-folder link) */ var a=ownerAccounts[owner]=ownerAccounts[owner]||{}; a.driveFolders=a.driveFolders||{}; if(!a.driveFolders[mk] || kind==='airbnb_earn') a.driveFolders[mk]=subUrl; }
+  // receipts / screenshots on an expense -> Drive: KAIA Owner Proofs / owner / month / 2 Expense receipts
+  function attachExpenseReceipt(list,onDone,files){
+    function go(fs){ if(!fs.length) return; var e0=list[0], owner=ownerOfProp(e0.propertyId), mk=monthKey(e0.date)||thisMonth();
+      try{ toast('Saving '+fs.length+' file'+(fs.length>1?'s':'')+' to Google Drive\u2026'); }catch(e){}
+      fs.reduce(function(pr,f){ return pr.then(function(){ return fileToDataUrl(f).then(function(data){ if(data.length>35000000) throw new Error(f.name+' is too big');
+          var nm=e0.date+' '+(list.length>1?'Shared':propShort(e0.propertyId))+' '+(e0.category||'')+' '+String(e0.item||'').slice(0,40)+' - '+f.name;
+          return scriptPost({saveProof:{owner:owner,folders:[list.length>1?'Shared expenses':owner,mk,DRIVE_SUB.exp],month:mk,name:nm,data:data}}); }).then(function(d){
+          list.forEach(function(e){ e.receipts=(e.receipts||[]).concat([{url:d.url,name:f.name,at:new Date().toISOString()}]); e.hasReceipt=true; }); }); }); },Promise.resolve())
+      .then(function(){ save('expenses',expenses); try{ toast('Receipt saved in Google Drive'); }catch(e){} (onDone||render)(); })
+      .catch(function(err){ save('expenses',expenses); alert('Could not save to Google Drive: '+err.message+'\n\nMake sure your Google script is updated to version '+SCRIPT_VERSION+'.'); (onDone||render)(); }); }
+    if(files) return go(files);
+    var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*,.pdf'; inp.multiple=true; inp.onchange=function(){ go([].slice.call(inp.files||[])); }; inp.click();
   }
   function earnProofsPayload(owner,mk){ return earnProofsFor(owner,mk).map(function(x){ return {kind:x.kind,label:x.label,unit:x.unit||'',url:x.url,name:x.name||''}; }); }
   // if this month is already published, update it right away
@@ -3222,7 +3247,7 @@ body.role-ops .fin{display:none!important}
       if(rxEditId===e.id){ box.appendChild(form(e)); return; }
       box.appendChild(el('div',{class:'bk-card ws-row',style:'cursor:pointer',onclick:function(){ rxEditId=e.id; rxAdding=false; render(); }},[
         el('div',{class:'bk-top'},[el('span',{class:'bk-unit'},[propShort(e.propertyId)]),el('b',{class:'bk-guest'},[(e.item||e.category)+' ']),el('span',{class:'bk-amt mono'},[fmt(e.amount)])]),
-        el('div',{class:'bk-dates'},[niceDay(e.date)+' \u00b7 '+e.category,e.ownExpense?el('span',{class:'uf'},['Paid by me \u2014 not billed']):null,el('span',{class:'ws-pen'},['\u270e edit'])])]));
+        el('div',{class:'bk-dates'},[niceDay(e.date)+' \u00b7 '+e.category,e.ownExpense?el('span',{class:'uf'},['Paid by me \u2014 not billed']):null,(e.receipts||[]).map(function(x,i){ return el('a',{href:x.url,target:'_blank',rel:'noopener',onclick:function(ev){ev.stopPropagation();},style:'margin-left:6px;font-size:12px'},['\uD83E\uDDFE'+(e.receipts.length>1?(i+1):'')]); }),el('button',{type:'button',class:'small ghost',style:'padding:2px 8px;min-height:0;margin-left:6px',onclick:function(ev){ ev.stopPropagation(); attachExpenseReceipt([e]); }},[(e.receipts||[]).length?'+ receipt':'\uD83E\uDDFE Add receipt']),el('span',{class:'ws-pen'},['\u270e edit'])])]));
     });
     panel.appendChild(box);
     panel.appendChild(el('div',{style:'font-size:12.5px;margin-top:8px'},['Total '+fmt(tot)+' \u00b7 billed to owner '+fmt(billed)]));
@@ -3534,8 +3559,8 @@ body.role-ops .fin{display:none!important}
           Promise.all([readAll, isImg?shrinkProof(f):Promise.resolve(null)]).then(function(v){
             var full=v[0], small=v[1];
             if(full.length>35000000) throw new Error('The file is too big (max about 25 MB).');
-            return scriptPost({saveProof:{owner:ownerKey,month:reportMonth,name:f.name,data:full}}).then(function(d){
-              lastDriveMsg='Saved in Google Drive \u2192 KAIA Owner Proofs \u2192 '+ownerKey+'.';
+            return scriptPost({saveProof:{owner:ownerKey,folders:[ownerKey,reportMonth,DRIVE_SUB.remit],month:reportMonth,name:f.name,data:full}}).then(function(d){
+              lastDriveMsg='Saved in Google Drive \u2192 KAIA Owner Proofs \u2192 '+ownerKey+' \u2192 '+reportMonth+' \u2192 '+DRIVE_SUB.remit+'.';
               driveExtra={proofDriveUrl:d.url,proofFolderUrl:d.folderUrl,proofName:f.name};
               doPublish(small||d.url);
             }).catch(function(err){
