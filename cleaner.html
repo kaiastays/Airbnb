@@ -847,7 +847,7 @@
       var n=el('span',{class:'mono',style:'min-width:30px;text-align:center;font-size:18px;font-weight:600'},['0']);
       function set(v){ qty[it.name]=Math.max(0,Math.min(99,v)); n.textContent=String(qty[it.name]); row.style.borderColor=qty[it.name]?'var(--accent)':'var(--line)'; }
       var row=el('div',{style:'display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;margin-bottom:6px'},[
-        el('span',{style:'flex:1;font-size:15px'},[it.name,it.unit==='L'?el('span',{style:'display:block;font-size:12px;color:var(--soft)'},['bottles refilled ('+(it.ml||250)+' ml each)']):null]),
+        el('span',{style:'flex:1;font-size:15px'},[it.name,(it.unit==='L'||it.label||it.only)?el('span',{style:'display:block;font-size:12px;color:var(--soft)'},[[it.unit==='L'?'bottles refilled ('+(it.ml||250)+' ml each)':it.label?'count in '+it.label+'s':'',it.only||''].filter(Boolean).join(' \u00b7 ')]):null]),
         el('button',{type:'button',class:'ghost',style:'min-width:46px;padding:0',onclick:function(){ set(qty[it.name]-1); }},['\u2212']),
         n,
         el('button',{type:'button',class:'ghost',style:'min-width:46px;padding:0',onclick:function(){ set(qty[it.name]+1); }},['+'])
