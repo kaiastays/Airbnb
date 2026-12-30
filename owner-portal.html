@@ -262,6 +262,13 @@
     if(r.note){ card.appendChild(el('div',{style:'margin-top:14px;padding:12px 14px;background:var(--line-soft,#F3F2EF);border-radius:8px;font-size:13.5px;line-height:1.55;white-space:pre-wrap'},[el('div',{style:'font-size:11px;color:var(--muted);margin-bottom:3px'},['Note from your property manager']),String(r.note)])); }
     wrap.appendChild(card);
 
+    if(data.earnProofs && data.earnProofs.length){
+      var epCard=el('div',{style:'background:var(--paper-raised);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px'});
+      epCard.appendChild(el('div',{style:'font-weight:500;font-size:14px;margin-bottom:4px'},['Proof from Airbnb & Booking.com']));
+      epCard.appendChild(el('div',{style:'font-size:12px;color:var(--muted);margin-bottom:10px'},['Screenshots of the earnings and calendar for this month, straight from the booking platforms.']));
+      data.earnProofs.forEach(function(x){ epCard.appendChild(el('div',{style:'display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px'},[el('span',{},[(x.label||'Proof')+(x.unit?' \u2014 '+x.unit:'')]),el('a',{href:x.url,target:'_blank',rel:'noopener'},['View \u203a'])])); });
+      wrap.appendChild(epCard);
+    }
     var payCard=el('div',{style:'background:var(--paper-raised);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px'});
     payCard.appendChild(el('div',{style:'font-weight:500;font-size:14px;margin-bottom:8px'},['Proof of payment']));
     if(data.proofUrl){
