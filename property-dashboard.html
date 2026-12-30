@@ -5329,14 +5329,21 @@ body.role-ops .fin{display:none!important}
       if(!k.total && !need[z[0]]) return;
       g.appendChild(el('div',{class:'lcard'+(low?' low':'')},[
         el('div',{class:'lc-h'},[el('b',{},[z[1]]),el('span',{class:'lc-n'},[String(k.ready)]),el('span',{class:'lc-l'},['ready'])]),
-        el('div',{class:'lc-s'},[need[z[0]]+' needed next 3 days'+(low?' \u2014 low!':'')]),
+        el('div',{class:'lc-s'},[k.ready<0?'Not counted yet \u2014 tap \uD83D\uDCCB Count shelf':need[z[0]]+' needed next 3 days'+(low?' \u2014 low!':'')]),
         el('div',{class:'lc-row'},[el('span',{},['In units ',el('b',{},[String(k.inUse)])]),el('span',{},['Laundry ',el('b',{},[String(k.atLaundry)])]),el('span',{},['With cleaners ',el('b',{},[String(k.waiting)])]),el('span',{},['Repair ',el('b',{},[String(k.repair)])]),el('span',{},['Total ',el('b',{},[String(k.total)])])])]));
     });
     panel.appendChild(g);
     var act=el('div',{class:'uacts'});
-    [['laundryIn','\u2795 Laundry came back'],['repairOut','\uD83E\uDDF5 Send for repair'],['repairIn','\u2714 Back from repair'],['discard','\uD83D\uDDD1 Throw away'],['prepare','\u2795 Bought new'],['adjust','\u270e Correct']].forEach(function(a){ act.appendChild(el('button',{type:'button',class:'small'+(linenForm===a[0]?'':' ghost'),onclick:function(){ linenForm=linenForm===a[0]?'':a[0]; render(); }},[a[1]])); });
+    [['count','\uD83D\uDCCB Count shelf'],['laundryIn','\u2795 Laundry came back'],['repairOut','\uD83E\uDDF5 Send for repair'],['repairIn','\u2714 Back from repair'],['discard','\uD83D\uDDD1 Throw away'],['prepare','\u2795 Bought new'],['adjust','\u270e Correct']].forEach(function(a){ act.appendChild(el('button',{type:'button',class:'small'+(linenForm===a[0]?'':' ghost'),onclick:function(){ linenForm=linenForm===a[0]?'':a[0]; render(); }},[a[1]])); });
     panel.appendChild(act);
-    if(linenForm){
+    if(linenForm==='count'){
+      var cb=el('div',{class:'hsec',style:'background:var(--accent-l);border-color:var(--accent)'},[el('h3',{},['\uD83D\uDCCB How many CLEAN ones are on the shelf right now?']),
+        el('div',{style:'font-size:12.5px;color:var(--ink-soft);margin-bottom:8px'},['Count what is folded and ready in storage. Don\u2019t count what is on the beds, at the laundry or with cleaners. Leave blank if you didn\u2019t count it.'])]);
+      var cins={}; LINEN_ITEMS.forEach(function(z){ cins[z[0]]=el('input',{type:'number',min:'0',placeholder:String(Math.max(0,c[z[0]].ready)),style:'width:80px'}); cb.appendChild(el('div',{class:'hrow'},[el('span',{},[z[1]]),cins[z[0]]])); });
+      cb.appendChild(el('button',{type:'button',style:'margin-top:10px',onclick:function(){ var n=0; LINEN_ITEMS.forEach(function(z){ var v=cins[z[0]].value; if(v==='') return; var d=Math.max(0,Number(v)||0)-c[z[0]].ready; if(d){ x.log.push({at:new Date().toISOString(),date:today(),item:z[0],type:'adjust',qty:d,note:'Shelf count: '+v}); n++; } }); linenForm=''; save('maintLog',maintLog).then(function(){ try{ toast(n?'Shelf count saved':'No changes'); }catch(e){} render(); }); }},['Save shelf count']));
+      panel.appendChild(cb);
+    }
+    else if(linenForm){
       var opts=LINEN_ITEMS;
       var sz=el('select',{style:'width:auto;max-width:100%'},opts.map(function(z){return el('option',{value:z[0]},[z[1]]);})), q=el('input',{type:'number',placeholder:linenForm==='adjust'?'+ or \u2212':'How many',style:'width:110px'}), nt=el('input',{placeholder:linenForm==='repairOut'?'What\u2019s wrong, e.g. torn hem':'Note (optional)',style:'width:180px'});
       
