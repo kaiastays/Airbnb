@@ -2531,7 +2531,7 @@ body.role-ops .fin{display:none!important}
   var bkView='recent', bkShow=40, quickOpenId=null, bkSort='latest';
   function toast(t){ var x=document.createElement('div'); x.textContent=t; x.style.cssText='font-family:Inter,system-ui,sans-serif;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1C1C1A;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;max-width:90vw;text-align:center'; document.body.appendChild(x); setTimeout(function(){x.remove();},2600); }
   function guestSummary(b){
-    var bits=[]; if(b.pax) bits.push('\uD83D\uDC65 '+b.pax); if(b.pets&&b.pets!=='0') bits.push('\uD83D\uDC3E '+b.pets); if(b.eta) bits.push('\uD83D\uDD52 in '+fmtEtaD(b.eta)); if(b.etd) bits.push('out '+fmtEtaD(b.etd)); if(Number(b.deposit)) bits.push('\uD83D\uDCB0 '+fmt(b.deposit)+(b.depositReturned?' \u2713':''));
+    var bits=[]; if(b.pax) bits.push('\uD83D\uDC65 '+b.pax); if(Number(b.extraSets)) bits.push('\uD83D\uDECF +'+b.extraSets+' extra set'+(Number(b.extraSets)>1?'s':'')); if(b.pets&&b.pets!=='0') bits.push('\uD83D\uDC3E '+b.pets); if(b.eta) bits.push('\uD83D\uDD52 in '+fmtEtaD(b.eta)); if(b.etd) bits.push('out '+fmtEtaD(b.etd)); if(Number(b.deposit)) bits.push('\uD83D\uDCB0 '+fmt(b.deposit)+(b.depositReturned?' \u2713':''));
     return bits;
   }
   function fmtEtaD(t){ var m=String(t||'').match(/^(\d{1,2}):(\d{2})/); if(!m) return String(t||''); var h=Number(m[1]); return (h%12||12)+(m[2]!=='00'?':'+m[2]:'')+(h<12?'AM':'PM'); }
@@ -2544,15 +2544,18 @@ body.role-ops .fin{display:none!important}
     var pets=el('input',{value:b.pets||'',placeholder:'0'}), eta=el('input',{type:'time',value:b.eta||''}), etd=el('input',{type:'time',value:b.etd||''});
     var note=el('textarea',{placeholder:'Note for cleaners: e.g. birthday setup, extra bed, early check-in',style:'min-height:60px'}); note.value=b.staffNote||'';
     var dep=el('input',{type:'number',min:'0',step:'1',value:b.deposit||'',placeholder:'0'});
+    var xs=Number(b.extraSets)||0, xsN=el('b',{class:'qed-n'},[xs?String(xs):'\u2014']);
+    function setXs(v){ xs=Math.max(0,Math.min(6,v)); xsN.textContent=xs?String(xs):'\u2014'; }
     var memo=el('input',{value:b.outNote||'',placeholder:'Check-out memo, e.g. return deposit after checking the unit'});
     box.appendChild(el('div',{class:'qed-row'},[el('span',{class:'qed-l'},['Guests']),el('div',{class:'qed-step'},[el('button',{type:'button',class:'ghost',onclick:function(){setPax(pax-1);}},['\u2212']),paxN,el('button',{type:'button',class:'ghost',onclick:function(){setPax(pax+1);}},['+'])]),el('span',{class:'qed-l',style:'margin-left:auto'},['Pets']),el('div',{style:'width:70px'},[pets])]));
+    if(linenSize(b.propertyId)!=='none') box.appendChild(el('div',{class:'qed-row'},[el('span',{class:'qed-l'},['Extra sets to leave']),el('div',{class:'qed-step'},[el('button',{type:'button',class:'ghost',onclick:function(){setXs(xs-1);}},['\u2212']),xsN,el('button',{type:'button',class:'ghost',onclick:function(){setXs(xs+1);}},['+'])]),el('span',{style:'font-size:11.5px;color:var(--ink-soft);flex:1;min-width:140px'},[linenSize(b.propertyId)+' sets + 2 towels each, left for the guest (e.g. long stay)'])]));
     box.appendChild(el('div',{class:'qed-row'},[el('div',{class:'field',style:'flex:1'},[el('label',{},['Arrival time']),eta]),el('div',{class:'field',style:'flex:1'},[el('label',{},['Check-out time']),etd])]));
     box.appendChild(el('div',{class:'field'},[el('label',{},['Note for cleaners (shows on their app)']),note]));
     box.appendChild(el('div',{class:'qed-row'},[el('div',{class:'field',style:'width:120px'},[el('label',{},['Deposit \u20B1']),dep]),el('div',{class:'field',style:'flex:1'},[el('label',{},['Check-out memo']),memo])]));
     box.appendChild(el('div',{style:'display:flex;gap:8px;margin-top:8px'},[
       el('button',{type:'button',onclick:function(){
         pushUndoSnapshot();
-        if(String(b.pax||'')!==(pax?String(pax):'')) b.paxSrc='manual'; b.pax=pax?String(pax):''; b.pets=pets.value.trim(); b.eta=eta.value||''; b.etd=etd.value||''; b.staffNote=note.value.trim().slice(0,300);
+        if(String(b.pax||'')!==(pax?String(pax):'')) b.paxSrc='manual'; b.pax=pax?String(pax):''; b.pets=pets.value.trim(); b.eta=eta.value||''; b.etd=etd.value||''; b.staffNote=note.value.trim().slice(0,300); b.extraSets=xs||0;
         b.deposit=dep.value!==''?Math.max(0,Number(dep.value)):0; b.outNote=memo.value.trim().slice(0,300);
         quickOpenId=null; save('bookings',bookings).then(function(){ try{ toast('Saved \u2014 cleaners\u2019 app updates in a moment'); }catch(e){} }); (onDone||render)();
       }},['Save']),
@@ -5170,6 +5173,8 @@ body.role-ops .fin{display:none!important}
     var ex=linenExtra(pid); if(ex && pax && pax>=ex.from) add('xbed_'+ex.size,1);
     // towels: 1 per guest (2 per set when the guest count is unknown)
     add('towel', pax||2*n);
+    // extra sets left in the unit for the guest (e.g. long stay): same size + 2 towels each
+    var xs=Number(b&&b.extraSets)||0; if(xs){ add('set_'+z,xs); add('towel',2*xs); }
     add('mat',linenBaths(pid));
     return LINEN_ITEMS.map(function(z){return z[0];}).filter(function(k){return out[k];}).map(function(k){return [k,out[k]];});
   }
