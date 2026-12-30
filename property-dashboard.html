@@ -2698,6 +2698,14 @@ body.role-ops .fin{display:none!important}
       var hasReceipt=form.querySelector('[name=hasReceipt]').checked;
       var date=form.querySelector('[name=date]').value;
       var note=form.querySelector('[name=note]').value.trim();
+      if(stockChk.checked){
+        var sname=(stockSel.value==='__new'?(item||''):stockSel.value).trim(), sq=Math.round(Number(stockQty.value)||0);
+        if(!sname){ alert('Type the item name (e.g. Tissue).'); return; } if(sq<=0){ stockQty.focus(); alert('Enter how many pieces are in this batch.'); return; }
+        addStockBatch(sname,sq,actualCost||amount,{date:date||today(),own:ownExpense,receipt:hasReceipt,note:note});
+        save('stockroom',stockroom); save('supplyLog',supplyLog); form.reset(); stockBox.style.display='none'; render();
+        try{ toast(sq+' '+sname+' added to the stockroom \u2014 '+fmt2((Number(actualCost||amount)||0)/sq)+' each'); }catch(e){}
+        return;
+      }
       if(!propertyId||!category||!date)return;
       if(propertyId==='__split'){
         var ids=[].filter.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){return c.checked;}).map(function(c){return c.value;});
@@ -2725,12 +2733,21 @@ body.role-ops .fin{display:none!important}
     splitBox.appendChild(splitList); splitBox.appendChild(splitInfo);
     function updSplit(){ var n=[].filter.call(splitBox.querySelectorAll('input[type=checkbox]'),function(c){return c.checked;}).length, t=Number(form.querySelector('[name=amount]').value)||0; splitInfo.textContent=n?(n+' units'+(t?' \u00b7 about '+fmt(Math.floor(t/n))+' each':'')+'. Enter the TOTAL amount below.'):'No units ticked.'; }
     propSel.addEventListener('change',function(){ splitBox.style.display=propSel.value==='__split'?'block':'none'; updSplit(); });
-    var categorySel=(function(){var s=el('select',{name:'category'});['Management fee','Toiletries','Cleaning','Deep cleaning','Grease trap','Aircon cleaning','Repairs','Replacement item','RPT','Staging/setup','Electricity (VECO)','Water','Internet','Condo dues','Other'].forEach(function(o){s.appendChild(el('option',{value:o},[o]));});return s;})();
+    var stockChk=el('input',{type:'checkbox',style:'width:18px;height:18px;min-height:auto'});
+    var stockSel=el('select',{},[el('option',{value:'__new'},['New item (use the Item name)'])].concat((stockroom||[]).map(function(x){ return el('option',{value:x.name},[x.name+' ('+x.qty+' in stock)']); })));
+    var stockQty=el('input',{type:'number',min:'1',placeholder:'e.g. 48'});
+    var stockOpts=el('div',{style:'display:none;margin-top:8px'},[el('div',{class:'field'},[el('label',{},['Stockroom item']),stockSel]),el('div',{class:'field'},[el('label',{},['Pieces in this batch']),stockQty]),
+      el('div',{style:'font-size:12px;color:var(--ink-soft)'},['Not charged to any unit yet. Each unit is charged when cleaners take pieces there (price per piece = amount \u00f7 pieces).'])]);
+    var stockBox=el('div',{class:'field',style:'display:none;flex:1 1 100%;background:var(--accent-l);border-radius:10px;padding:10px'},[el('label',{style:'display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink);font-weight:500'},[stockChk,'\uD83D\uDCE6 Batch order for the stockroom']),stockOpts]);
+    stockChk.addEventListener('change',function(){ stockOpts.style.display=stockChk.checked?'block':'none'; propSel.closest('.field').style.display=stockChk.checked?'none':''; splitBox.style.display=(!stockChk.checked&&propSel.value==='__split')?'block':'none'; });
+    var categorySel=(function(){var s=el('select',{name:'category'});['Management fee','Toiletries','Cleaning','Deep cleaning','Grease trap','Aircon cleaning','Repairs','Replacement item','RPT','Staging/setup','Electricity (VECO)','Water','Internet','Condo dues','Other'].forEach(function(o){s.appendChild(el('option',{value:o},[o]));});s.addEventListener('change',function(){ var t=/toiletr/i.test(s.value); stockBox.style.display=t?'block':'none'; if(!t && stockChk.checked){ stockChk.checked=false; stockChk.dispatchEvent(new Event('change')); } }); return s;})();
+    setTimeout(function(){ if(/toiletr/i.test(categorySel.value)) stockBox.style.display='block'; },0);
     var amountInp=el('input',{name:'amount',type:'number',step:'1',placeholder:'0'}); amountInp.addEventListener('input',function(){ if(propSel.value==='__split') updSplit(); });
 
     form.appendChild(el('div',{class:'field'},[el('label',{},['Property']),propSel]));
     form.appendChild(splitBox);
     form.appendChild(el('div',{class:'field'},[el('label',{},['Category']),categorySel]));
+    form.appendChild(stockBox);
     form.appendChild(el('div',{class:'field'},[el('label',{},['Item']),el('input',{name:'item',placeholder:'e.g. Shampoo',list:'toiletry-items'})]));
     form.appendChild(el('datalist',{id:'toiletry-items'},TOILETRY_ITEMS.map(function(v){return el('option',{value:v});})));
     form.appendChild(el('div',{class:'field'},[el('label',{},['Amount (\u20B1)']),amountInp]));
@@ -4129,11 +4146,24 @@ body.role-ops .fin{display:none!important}
   function normName(n){ return String(n||'').trim().toLowerCase(); }
   function stockItem(name){ var k=normName(name); return (stockroom||[]).filter(function(x){return normName(x.name)===k;})[0]; }
   function logSupply(e){ e.id=uid(); e.at=e.at||new Date().toISOString(); supplyLog.push(e); if(supplyLog.length>1500) supplyLog=supplyLog.slice(-1500); }
+  // ---- batch orders: each purchase keeps its quantity and cost per piece ----
+  function addStockBatch(name,qty,cost,o){ o=o||{}; var st=stockItem(name); if(!st){ st={id:uid(),name:String(name).slice(0,60),qty:0,min:0}; stockroom.push(st); }
+    qty=Math.round(Number(qty)||0); if(qty<=0) return st; st.qty=Number(st.qty||0)+qty;
+    st.batches=st.batches||[]; cost=Math.abs(Number(cost)||0);
+    st.batches.push({id:uid(),date:o.date||today(),qty:qty,left:qty,cost:cost,each:cost?cost/qty:0,own:!!o.own,receipt:!!o.receipt,note:String(o.note||'').slice(0,120)});
+    logSupply({kind:'restock',by:'You',name:st.name,qty:qty,note:cost?('batch '+fmt(cost)+' \u00b7 '+fmt2(cost/qty)+' each'):''});
+    return st; }
+  function fmt2(n){ return '\u20B1'+(Math.round(n*100)/100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function consumeBatches(st,q){ var parts=[]; (st.batches||[]).forEach(function(b){ if(q<=0||b.left<=0) return; var t=Math.min(b.left,q); b.left-=t; q-=t; parts.push({b:b,q:t}); }); if(st.batches) st.batches=st.batches.filter(function(b){ return b.left>0 || b.date>=addDays(today(),-90); }); return parts; }
+  var stockExpTimer=null; function saveStockExpenses(){ clearTimeout(stockExpTimer); stockExpTimer=setTimeout(function(){ save('expenses',expenses); },400); }
   // cleaner (or you) took items from the stockroom and placed them in a unit
   function applySupplyMove(m){
     (m.items||[]).forEach(function(it){
       var q=Math.max(0,Math.round(Number(it.qty)||0)); if(!q||!it.name) return;
-      var st=stockItem(it.name); if(st) st.qty=Math.max(0,Number(st.qty||0)-q);
+      var st=stockItem(it.name); if(st){ st.qty=Math.max(0,Number(st.qty||0)-q);
+        var parts=consumeBatches(st,q), amt=0, own=false, rc=false; parts.forEach(function(pt){ amt+=pt.q*pt.b.each; own=own||pt.b.own; rc=rc||pt.b.receipt; });
+        if(amt>0 && m.propertyId){ expenses.push({id:uid(),propertyId:m.propertyId,category:'Toiletries',item:st.name,amount:Math.round(amt),actualCost:null,ownExpense:own,hasReceipt:rc,date:String(m.at||new Date().toISOString()).slice(0,10),note:q+' \u00d7 '+st.name+' from stockroom ('+parts.map(function(pt){return pt.q+' @ '+fmt2(pt.b.each);}).join(', ')+')'+(m.by&&m.by!=='You'?' \u00b7 by '+m.by:''),fromStock:true}); saveStockExpenses(); }
+      }
       var list=supplies[m.propertyId]=supplies[m.propertyId]||[];
       var u=list.filter(function(x){return normName(x.name)===normName(it.name);})[0];
       if(u) u.qty=Number(u.qty||0)+q; else list.push({id:uid(),name:st?st.name:String(it.name).slice(0,60),qty:q,min:1});
@@ -4199,18 +4229,19 @@ body.role-ops .fin{display:none!important}
     var box=el('div',{class:'sup'});
     stockroom.forEach(function(x){
       var isLow=Number(x.qty)<=Number(x.min||0);
-      var rI=el('input',{type:'number',min:'1',placeholder:'Qty bought',style:'width:110px'});
+      var rI=el('input',{type:'number',min:'1',placeholder:'Qty bought',style:'width:110px'}), rC=el('input',{type:'number',min:'0',placeholder:'Total cost \u20B1',style:'width:120px'});
       var minI=el('input',{type:'number',min:'0',value:x.min||0,style:'width:64px'}); minI.addEventListener('change',function(){ x.min=Number(minI.value||0); save('stockroom',stockroom); render(); });
       var cI=el('input',{type:'number',min:'0',value:x.qty,style:'width:80px'});
       box.appendChild(el('div',{class:'srow'+(isLow?' low':''),style:'flex-wrap:wrap'},[
-        el('div',{class:'nm'},[el('b',{},[x.name]),el('span',{},[isLow?'Low \u2014 alert at '+(x.min||0):'Alert at '+(x.min||0)])]),
+        el('div',{class:'nm'},[el('b',{},[x.name]),el('span',{},[isLow?'Low \u2014 alert at '+(x.min||0):'Alert at '+(x.min||0)]),(x.batches||[]).filter(function(b){return b.left>0;}).length?el('span',{style:'display:block;font-size:11.5px;color:var(--ink-soft)'},[(x.batches||[]).filter(function(b){return b.left>0;}).map(function(b){ return niceDay(b.date)+': '+b.left+'/'+b.qty+' left'+(b.each?' \u00b7 '+fmt2(b.each)+' each':''); }).join(' \u00b7 ')]):null]),
         el('div',{class:'sq mono',style:'font-size:18px;font-weight:600;min-width:48px;text-align:right'},[String(x.qty)]),
         el('details',{class:'jobs',style:'flex-basis:100%'},[el('summary',{style:'font-size:13px;color:var(--accent)'},['Restock / adjust']),
           el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px'},[
-            rI, el('button',{type:'button',class:'small',onclick:function(){ var q=Math.round(Number(rI.value)||0); if(q<=0) return; x.qty=Number(x.qty||0)+q; logSupply({kind:'restock',by:'You',name:x.name,qty:q}); save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['+ Add bought']),
+            rI, rC, el('button',{type:'button',class:'small',onclick:function(){ var q=Math.round(Number(rI.value)||0); if(q<=0) return; addStockBatch(x.name,q,rC.value); save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['+ Add batch']),
           ]),
+          el('div',{style:'font-size:11.5px;color:var(--ink-soft);margin-top:4px'},['With a total cost, each unit is charged for what the cleaners take there (Toiletries expense), at this batch\u2019s price per piece.']),
           el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px'},[
-            'Actual count', cI, el('button',{type:'button',class:'small ghost',onclick:function(){ var q=Math.max(0,Math.round(Number(cI.value)||0)); if(q===Number(x.qty)) return; logSupply({kind:'count',by:'You',name:x.name,qty:q-Number(x.qty||0)}); x.qty=q; save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['Set count']),
+            'Actual count', cI, el('button',{type:'button',class:'small ghost',onclick:function(){ var q=Math.max(0,Math.round(Number(cI.value)||0)); if(q===Number(x.qty)) return; logSupply({kind:'count',by:'You',name:x.name,qty:q-Number(x.qty||0)}); if(q<Number(x.qty||0)) consumeBatches(x,Number(x.qty||0)-q); x.qty=q; save('stockroom',stockroom); save('supplyLog',supplyLog); render(); }},['Set count']),
             'Alert at', minI,
             el('button',{type:'button',class:'small ghost',onclick:function(){ if(!confirm('Remove '+x.name+' from the stockroom?')) return; stockroom=stockroom.filter(function(y){return y!==x;}); save('stockroom',stockroom); render(); }},['Remove'])
           ])])
