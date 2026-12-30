@@ -2684,6 +2684,7 @@ body.role-ops .fin{display:none!important}
     panel.appendChild(box);
   }
   function renderExpenses(panel){
+    ensureTrashBagSizes();
     panel.appendChild(el('div',{class:'section-title'},['Expenses']));
     renderCleanerExpenses(panel);
     renderAssignCleaningExpenses(panel);
@@ -4142,8 +4143,13 @@ body.role-ops .fin{display:none!important}
   var SUPPLY_TEMPLATE=[['Toilet paper',4,2],['Shampoo',2,1],['Body wash / soap',2,1],['Toothbrush & paste kits',4,2],['Coffee & sugar sachets',10,4],['Drinking water (gallon)',2,1],['Trash bags',10,4],['Dishwashing liquid',1,1],['Bath towels',4,2],['Bed sheet sets',2,1]];
   var supplyProp='';
   var supplyView='stock', logUnit='', logMonth='';
-  var STOCK_TEMPLATE=[['Toilet paper',40,12],['Shampoo',20,6],['Body wash / soap',20,6],['Toothbrush & paste kits',30,10],['Coffee & sugar sachets',100,30],['Drinking water (gallon)',10,4],['Trash bags',100,30],['Dishwashing liquid',6,2]];
+  var STOCK_TEMPLATE=[['Toilet paper',40,12],['Shampoo',20,6],['Body wash / soap',20,6],['Toothbrush & paste kits',30,10],['Coffee & sugar sachets',100,30],['Drinking water (gallon)',10,4],['Trash bags \u2014 Small',50,15],['Trash bags \u2014 Medium',50,15],['Trash bags \u2014 Large',50,15],['Trash bags \u2014 XL',30,10],['Dishwashing liquid',6,2]];
   function normName(n){ return String(n||'').trim().toLowerCase(); }
+  // trash bags come in 4 sizes (added once; an empty old "Trash bags" item is removed)
+  function ensureTrashBagSizes(){ if(!stockroom || !stockroom.length || (staffPay&&staffPay.tbSizes)) return;
+    var ch=false; ['Small','Medium','Large','XL'].forEach(function(z){ var n='Trash bags \u2014 '+z; if(!stockItem(n)){ stockroom.push({id:uid(),name:n,qty:0,min:z==='XL'?10:15}); ch=true; } });
+    var old=stockItem('Trash bags'); if(old && !Number(old.qty)){ stockroom=stockroom.filter(function(x){return x!==old;}); ch=true; }
+    staffPay.tbSizes=true; if(ch) save('stockroom',stockroom); save('staffPay',staffPay); }
   function stockItem(name){ var k=normName(name); return (stockroom||[]).filter(function(x){return normName(x.name)===k;})[0]; }
   function logSupply(e){ e.id=uid(); e.at=e.at||new Date().toISOString(); supplyLog.push(e); if(supplyLog.length>1500) supplyLog=supplyLog.slice(-1500); }
   // ---- batch orders: each purchase keeps its quantity and cost per piece ----
@@ -4171,6 +4177,7 @@ body.role-ops .fin{display:none!important}
     });
   }
   function renderSupplies(panel){
+    ensureTrashBagSizes();
     panel.appendChild(el('div',{class:'section-title'},['Supplies']));
     if(!props.length){ panel.appendChild(el('div',{class:'empty'},['Add a property first.'])); return; }
     var seg=el('div',{class:'segtabs'});
