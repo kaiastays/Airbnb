@@ -880,57 +880,65 @@
   // ================= Guide + checklist =================
   var guideOpen='', guideJob='';
   var CHECK=[
-    ['Start',[
-      ['phbefore','\uD83D\uDCF7 BEFORE photos taken of every room (job card, step 1)'],
-      ['open','Open windows / turn on fan to air out the unit'],
+    ['1. Start',[
+      ['phbefore','\uD83D\uDCF7 Enter the unit and take BEFORE photos of every room (job card, step 1)'],
+      ['trash1','Take away all the trash first'],
+      ['open','Open windows / turn on the fan to air out the unit'],
       ['damage','Look for damage or missing items \u2014 take a photo and report it'],
-      ['lost','Check for things guests left (drawers, under beds, bathroom, fridge) \u2014 keep them and report'],
-      ['strip','Remove all used sheets, pillowcases and towels']]],
-    ['Bedroom',[
-      ['sheets','Fresh sheets and pillowcases \u2014 no hair, stains or smell'],
-      ['bedtight','Bed made neat and tight, pillows fluffed'],
-      ['underbed','Under the bed and behind the headboard checked and clean'],
-      ['dustbr','Dust tables, headboard, lamps, window sills'],
-      ['closet','Closet clean, hangers complete'],
-      ['mirrorbr','Mirrors and glass with no streaks']]],
-    ['Bathroom',[
+      ['lost','Check for things guests left (drawers, under beds, bathroom, fridge) \u2014 keep them and report']]],
+    ['2. Bathroom (CR) \u2014 clean this first',[
       ['toilet','Toilet clean inside, outside, under the seat and behind'],
       ['shower','Shower, walls and glass clean \u2014 no soap marks or mold'],
+      ['nostain','No water stains on glass, tiles, sink and faucet'],
+      ['silver','Silver fixtures shiny (faucet, shower head, handles, holders)'],
       ['drain','Drains free of hair'],
-      ['sink','Sink, faucet and mirror shiny'],
-      ['towels','Fresh towels \u2014 1 bath towel per guest'],
-      ['tp','Toilet paper: 1 on the holder + 2 extra'],
-      ['toil','Soap, shampoo and body wash filled'],
+      ['tp','Tissue: 1 on the holder + 2 extra'],
+      ['toil','Shampoo and soap refilled'],
+      ['towels','Fresh towels \u2014 1 per guest'],
+      ['updown','Look up and down: ceiling, vents, corners, under the sink'],
       ['bathfloor','Floor dry and clean, new trash bag']]],
-    ['Kitchen',[
-      ['dishes','All dishes, cups and utensils washed and put away'],
-      ['fridge','Fridge emptied of guest food and wiped'],
-      ['stove','Stove, microwave, kettle and rice cooker clean and empty'],
-      ['kitsink','Sink clean \u2014 no food left in the drain'],
-      ['sponge','Dish soap and a clean sponge ready'],
-      ['coffee','Coffee, sugar and drinking water restocked'],
-      ['kittrash','Trash taken out, new trash bag']]],
-    ['Living area',[
+    ['3. Windows, aircon & wiping',[
+      ['windows','Wipe the windows and glass'],
+      ['acfilter','Check the aircon filter (wash it if dusty)'],
+      ['topdown','Wipe from TOP to BOTTOM: shelves, TV, tables, counters, switches'],
       ['sofa','Sofa clean, check under the cushions'],
-      ['floor','All floors swept and mopped (including corners and under furniture)'],
-      ['surfaces','Tables, counters and switches wiped'],
       ['bugs','No ants, cockroaches or other insects']]],
-    ['Everything works',[
+    ['4. Bed',[
+      ['strip','Take off the used bedsheets, pillowcases and blanket'],
+      ['wipebed','Wipe top to bottom: headboard, side tables, lamps, window sills'],
+      ['underbed','Under the bed and behind the headboard checked and clean'],
+      ['sheets','Put on a fresh bedsheet set \u2014 no hair, stains or smell'],
+      ['bedtight','Bed made neat and tight, pillows fluffed'],
+      ['closet','Closet clean, hangers complete'],
+      ['mirrorbr','Mirrors with no streaks']]],
+    ['5. Kitchen',[
+      ['dishes','All dishes and cups washed and put away'],
+      ['utensils','Check the utensils / silverware \u2014 clean, dry, complete'],
+      ['kstain','No water stains on the sink, faucet and counter'],
+      ['dishsoap','Dishwashing liquid refilled'],
+      ['sponge','Change the sponge if worn out'],
+      ['rangehood','Range hood wiped (no grease)'],
+      ['micro','Microwave clean inside'],
+      ['fridge','Ref: guest food out, wiped inside'],
+      ['stove','Stove, kettle and rice cooker clean and empty'],
+      ['coffee','Coffee, sugar and drinking water restocked'],
+      ['kittrash','New trash bag']]],
+    ['6. Mop',[
+      ['floor','Mop all floors last \u2014 corners and under the furniture']]],
+    ['7. Check everything works',[
+      ['appliances','Check ALL appliances turn on and work (aircon, TV, ref, microwave, kettle, rice cooker, fan, washer)'],
+      ['remote','Check every remote works \u2014 TV, aircon, fan (batteries OK)'],
       ['wifi','Wi-Fi is on and connects \u2014 test it on your phone'],
       ['wificard','Wi-Fi name and password card is in its place'],
-      ['aircon','Aircon cools, remote works (batteries OK)'],
-      ['tv','TV turns on, remote works, apps open'],
       ['lights','All lights work \u2014 report any busted bulb'],
       ['water','Water flows, heater works, toilet flushes properly'],
-      ['fridgecold','Fridge is running and cold'],
-      ['appliances','Fan, kettle, rice cooker and microwave turn on'],
       ['lock','Door lock / smart lock and keys work']]],
-    ['Before you leave',[
+    ['8. Before you leave',[
       ['trashout','All trash brought to the garbage area'],
       ['smell','Unit smells fresh'],
       ['offs','Aircon, lights and TV off (unless told otherwise); windows closed'],
       ['photos','\uD83D\uDCF7 AFTER photos sent: bedroom, bathroom, kitchen, living area (job card, step 3)'],
-      ['supplies','Record supplies you used (Report tab → Took from stockroom)'],
+      ['supplies','Record supplies you used (Report tab \u2192 Took from stockroom)'],
       ['locked','Door locked \u2014 double-check']]]
   ];
   var FARM=['Farm stay extras',[
