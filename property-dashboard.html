@@ -4233,11 +4233,23 @@ body.role-ops .fin{display:none!important}
   }
 
   // ================= Staff profiles: add, edit, stopped working, re-hire, delete =================
-  var STAFF_ROLES=['Cleaner','Cleaner & supervisor','Supervisor','Caretaker','Maintenance','Other'];
-  function isMaintStaff(idx){ var i=(staffPay.info||{})[cleaners[idx]]; return !!(i && i.role==='Maintenance'); }
+  var STAFF_ROLES=['Cleaner','Cleaner & supervisor','Supervisor','Caretaker','Maintenance','Maintenance supervisor','Other'];
+  function isMaintStaff(idx){ var i=(staffPay.info||{})[cleaners[idx]]; return !!(i && (i.role==='Maintenance'||i.role==='Maintenance supervisor')); }
+  function isMaintSup(idx){ var i=(staffPay.info||{})[cleaners[idx]]; return !!(i && i.role==='Maintenance supervisor'); }
+  function maintSupList(){ return cleaners.map(function(n,i){return i;}).filter(function(i){ return isMaintSup(i) && !isStopped(i); }); }
+  // a fixed problem with pay / owner charge becomes a Repair extra job (staff pay + owner bill)
+  function syncRepairJob(x){
+    var id='fx_'+x.id; extraJobs=extraJobs||[]; var ex=extraJobs.find(function(j){return j.id===id;});
+    var pay=Math.abs(Number(x.pay)||0), bill=Math.abs(Number(x.bill)||0), a=Number(x.assignee);
+    if(x.status!=='resolved' || a<0 || isNaN(a) || (!pay && !bill)){ if(ex){ extraJobs=extraJobs.filter(function(j){return j.id!==id;}); return true; } return false; }
+    var rec={id:id,date:String(x.resolvedAt||new Date().toISOString()).slice(0,10),time:'',propertyId:x.propertyId||'',type:'Repair',personIndex:a,pay:pay,bill:bill?'owner':'none',billAmount:bill||'',bookingId:'',note:String(x.text||'').slice(0,200)+(x.fixNote?' \u2014 '+String(x.fixNote).slice(0,120):''),fromIssue:x.id,done:true};
+    if(ex){ if(JSON.stringify(ex)===JSON.stringify(Object.assign({},ex,rec))) return false; Object.assign(ex,rec); } else extraJobs.push(rec);
+    return true;
+  }
+  function saveIssue(x){ var ch=syncRepairJob(x); return Promise.all([save('issues',issues), ch?save('extraJobs',extraJobs):null]); }
   function maintStaffList(){ return cleaners.map(function(n,i){return i;}).filter(function(i){ return isMaintStaff(i) && !isStopped(i); }); }
-  function defaultFixer(){ if(staffPay.maintAuto===false) return -1; var l=maintStaffList(); var d=Number(staffPay.maintDefault); if(l.indexOf(d)>-1) return d; return l.length?l[0]:-1; }
-  var MSTATUS={new:'New',assigned:'Assigned',seen:'Seen',working:'Working on it',parts:'Needs parts / help',fixed:'Fixed'};
+  function defaultFixer(){ if(staffPay.maintAuto===false || (staffPay.maintAuto===undefined && maintSupList().length)) return -1; var l=maintStaffList().filter(function(i){return !isMaintSup(i);}); var d=Number(staffPay.maintDefault); if(l.indexOf(d)>-1) return d; return l.length?l[0]:-1; }
+  var MSTATUS={assign:'Assigned',new:'New',assigned:'Assigned',seen:'Seen',working:'Working on it',parts:'Needs parts / help',fixed:'Fixed'};
   var probPhotoMem={};
   function staffInfo(idx){ staffPay.info=staffPay.info||{}; var n=cleaners[idx]; if(!staffPay.info[n]) staffPay.info[n]={}; return staffPay.info[n]; }
   function isStopped(idx){ var i=(staffPay.info||{})[cleaners[idx]]; return !!(i && i.stopped); }
@@ -5084,7 +5096,7 @@ body.role-ops .fin{display:none!important}
     computeCleaningTasks(t,days).filter(function(x){return x.cleanerIndex===idx;}).forEach(function(x){ out.push({key:'c|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'clean',date:x.date,property:propShort(x.propertyId),sameDay:!!x.sameDay}); });
     computeSupervisionTasks(t,days).filter(function(x){return x.personIndex===idx;}).forEach(function(x){ out.push({key:'s|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'sup',date:x.date,property:propShort(x.propertyId),sameDay:false}); });
     extraJobsBetween(t,addDays(t,days)).filter(function(x){return Number(x.personIndex)===idx;}).forEach(function(x){ out.push({key:'x|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'extra',type:x.type,date:x.date,property:propShort(x.propertyId),sameDay:false}); });
-    issues.filter(function(x){ return x.type==='issue' && x.status!=='resolved' && Number(x.assignee)===idx; }).forEach(function(x){ out.push({key:'p|'+x.id,kind:'prob',date:t,property:propShort(x.propertyId),text:String(x.text||'').slice(0,80),urgent:x.priority==='urgent',sameDay:x.priority==='urgent'}); });
+    issues.filter(function(x){ return x.type==='issue' && x.status!=='resolved' && (Number(x.assignee)===idx || (isMaintSup(idx) && !(Number(x.assignee)>=0))); }).forEach(function(x){ out.push({key:'p|'+x.id,kind:'prob',date:t,property:propShort(x.propertyId),text:String(x.text||'').slice(0,80),urgent:x.priority==='urgent',sameDay:x.priority==='urgent'}); });
     return out.sort(function(a,b){return a.date.localeCompare(b.date);});
   }
   function jobLine(j){ if(j.kind==='prob') return (j.urgent?'\u26a1 Urgent: ':'\uD83D\uDD27 ')+j.property+' \u2014 '+j.text; return (j.kind==='extra'?j.type:j.kind==='clean'?'Cleaning':'Guest arrival')+' \u00b7 '+j.property+' \u00b7 '+niceDay(j.date)+(j.sameDay?' \u26a1 same-day':''); }
@@ -5393,18 +5405,20 @@ body.role-ops .fin{display:none!important}
     if((maintLog.cleanerMode||'auto')==='auto') mine.forEach(function(pid){ maintTasksFor(pid).forEach(function(t){ if(t.who!=='cleaner'||seenM[pid+'|'+t.id]) return; var st=maintStatus(pid,t); if(st.status==='Overdue') mdue.push({pid:pid,property:propName(pid),task:t.id,name:t.name,tip:t.tip,status:'Overdue',next:st.next||'',pay:maintRate(t.id).pay,freq:freqGroup(t)}); }); });
     mdue.sort(function(a,b){ return String(a.property).localeCompare(String(b.property)) || String(a.next).localeCompare(String(b.next)); });
     var problems=problemsFor(idx);
-    return {role:isMaintStaff(idx)?'maintenance':'cleaner', problems:problems, linenPending:linenPending, name:name, updatedAt:new Date().toISOString(), jobs:jobs, weeks:weeks, year:yr, months:ym, maint:mdue.slice(0,40), maintAll:MAINT_TASKS.filter(function(t){return t.who==='cleaner';}).map(function(t){return {name:t.name,tip:t.tip,every:t.months?((maintenanceIntervals[t.months]||1)*30):maintInterval(t),farm:!!t.farm};}), unitInfo:(function(){ var o={}; mine.forEach(function(id){ var i=unitInfo(id); if(Object.keys(i).length) o[id]={name:propName(id),wifiName:i.wifiName||'',wifiPass:i.wifiPass||'',door:i.door||'',parking:i.parking||'',checkIn:i.checkIn||'',checkOut:i.checkOut||'',address:i.address||'',mapUrl:i.mapUrl||'',trash:i.trash||'',rules:i.rules||'',notes:i.cleanerNotes||'',contacts:(i.contacts||[]).slice(0,8)}; }); return o; })(), units:mine.map(function(id){return {id:id,name:propName(id)};}), allUnits:allUnits, stock:(stockroom||[]).map(function(x){return {name:x.name};}), vapidKey:(staffPay.push&&staffPay.push.connected&&staffPay.push.vapid)||''};
+    return {role:isMaintSup(idx)?'maintsup':isMaintStaff(idx)?'maintenance':'cleaner', problems:problems, staff:isMaintSup(idx)?cleaners.map(function(n,i){ return isStopped(i)?null:{i:i,name:n,role:(staffInfo(i).role||'Cleaner')}; }).filter(Boolean):[], linenPending:linenPending, name:name, updatedAt:new Date().toISOString(), jobs:jobs, weeks:weeks, year:yr, months:ym, maint:mdue.slice(0,40), maintAll:MAINT_TASKS.filter(function(t){return t.who==='cleaner';}).map(function(t){return {name:t.name,tip:t.tip,every:t.months?((maintenanceIntervals[t.months]||1)*30):maintInterval(t),farm:!!t.farm};}), unitInfo:(function(){ var o={}; mine.forEach(function(id){ var i=unitInfo(id); if(Object.keys(i).length) o[id]={name:propName(id),wifiName:i.wifiName||'',wifiPass:i.wifiPass||'',door:i.door||'',parking:i.parking||'',checkIn:i.checkIn||'',checkOut:i.checkOut||'',address:i.address||'',mapUrl:i.mapUrl||'',trash:i.trash||'',rules:i.rules||'',notes:i.cleanerNotes||'',contacts:(i.contacts||[]).slice(0,8)}; }); return o; })(), units:mine.map(function(id){return {id:id,name:propName(id)};}), allUnits:allUnits, stock:(stockroom||[]).map(function(x){return {name:x.name};}), vapidKey:(staffPay.push&&staffPay.push.connected&&staffPay.push.vapid)||''};
   }
   function problemsFor(idx){
     var budget=650000;
-    return issues.filter(function(x){ return x.type==='issue' && Number(x.assignee)===idx && (x.status!=='resolved' || (x.resolvedAt && x.resolvedAt>=addDays(today(),-7))); }).slice(-30).reverse().map(function(x){
+    var sup=isMaintSup(idx);
+    return issues.filter(function(x){ return x.type==='issue' && (sup || Number(x.assignee)===idx) && (x.status!=='resolved' || (x.resolvedAt && x.resolvedAt>=addDays(today(),-7))); }).slice(sup?-60:-30).reverse().map(function(x){
       var ph=probPhotoMem[x.id]||''; if(ph && ph.length<budget){ budget-=ph.length; } else ph='';
-      return {id:x.id,pid:x.propertyId||'',property:propName(x.propertyId)||'Unit',text:String(x.text||'').slice(0,600),by:x.by||'',at:x.at,priority:x.priority||'normal',due:x.due||'',note:x.ownerNote||'',status:x.status==='resolved'?'fixed':(x.mstatus||'assigned'),photo:ph,hadPhoto:!!x.hasPhoto,
-        updates:(x.updates||[]).slice(-6).map(function(u){return {at:u.at,by:u.by,status:u.status,note:u.note||'',cost:u.cost||0};})}; });
+      return {id:x.id,pid:x.propertyId||'',property:propName(x.propertyId)||'Unit',text:String(x.text||'').slice(0,600),by:x.by||'',at:x.at,priority:x.priority||'normal',due:x.due||'',note:x.ownerNote||'',status:x.status==='resolved'?'fixed':(x.mstatus||(Number(x.assignee)>=0?'assigned':'new')),photo:ph,hadPhoto:!!x.hasPhoto,
+        assignee:Number(x.assignee)>=0?Number(x.assignee):-1, assigneeName:Number(x.assignee)>=0?(cleaners[x.assignee]||''):'', pay:sup?Math.abs(Number(x.pay)||0):(Number(x.assignee)===idx?Math.abs(Number(x.pay)||0):0), bill:sup?Math.abs(Number(x.bill)||0):0,
+        updates:(x.updates||[]).slice(-6).map(function(u){return {at:u.at,by:u.by,status:u.status,note:(u.status==='assign'&&!sup)?(Number(x.assignee)===idx?'Assigned to you':''):(u.note||''),cost:u.cost||0};})}; });
   }
   function prefetchProblemPhotos(){
     if(!fsDb) return Promise.resolve();
-    var need=issues.filter(function(x){ return x.type==='issue' && x.status!=='resolved' && Number(x.assignee)>=0 && x.hasPhoto && x.token && x.reportId && probPhotoMem[x.id]===undefined; }).slice(-12);
+    var need=issues.filter(function(x){ return x.type==='issue' && x.status!=='resolved' && (Number(x.assignee)>=0 || maintSupList().length) && x.hasPhoto && x.token && x.reportId && probPhotoMem[x.id]===undefined; }).slice(-12);
     return Promise.all(need.map(function(x){ return fsDb.collection('cleanerPortal').doc(x.token).collection('reports').doc(x.reportId).get().then(function(d){ var r=d.exists?d.data():null; probPhotoMem[x.id]=(r&&r.photo)||''; }).catch(function(){ probPhotoMem[x.id]=''; }); }));
   }
   var cleanerPushTimer=null, portalStatus={};
@@ -5445,8 +5459,14 @@ body.role-ops .fin{display:none!important}
           else if(r.kind==='issue' && r.deposit && r.deposit.bookingId){ var db0=bookings.find(function(bb){return bb.id===r.deposit.bookingId;}); if(db0){ db0.depositReturned=true; db0.depositReturnedAt=r.at||new Date().toISOString(); db0.depositReturnedBy=x.name; save('bookings',bookings); } changed++; }
           else if(r.kind==='issue' && r.expense){ var ex=r.expense||{}; issues.push({id:uid(),type:'expense',status:'pending',propertyId:r.propertyId||'',text:String(ex.item||r.text||'').slice(0,200),by:x.name,at:r.at||new Date().toISOString(),token:x.token,reportId:d.id,hasPhoto:!!r.hasPhoto,exp:{type:String(ex.type||'Other').slice(0,40),item:String(ex.item||'').slice(0,200),amount:Math.abs(Number(ex.amount)||0),own:!!ex.own}}); changed++; }
           else if(r.kind==='issue' && r.maint && r.maint.task && r.propertyId){ if(r.maint.sched) closeSched(r.propertyId,String(r.maint.task),String(r.maint.sched),String(r.at||'').slice(0,10)); markMaint(r.propertyId,String(r.maint.task),String(r.at||new Date().toISOString()).slice(0,10),x.name,r.text&&r.text.indexOf('Done:')!==0?String(r.text).slice(0,120):'',cleanerIndexByName(x.name)); changed++; }
-          else if(r.kind==='issue' && r.fix && r.fix.issueId){ var fi=issues.find(function(y){return y.id===String(r.fix.issueId);}); var fs=String(r.fix.status||''); if(fi && MSTATUS[fs]){ fi.updates=fi.updates||[]; var cst=Math.abs(Number(r.fix.cost)||0); fi.updates.push({at:r.at||new Date().toISOString(),by:x.name,status:fs,note:String(r.fix.note||'').slice(0,400),cost:cst,hasPhoto:!!r.hasPhoto,token:x.token,reportId:d.id}); fi.mstatus=fs;
-              if(fs==='fixed'){ fi.status='resolved'; fi.resolvedAt=r.at||new Date().toISOString(); fi.resolvedBy=x.name; fi.seenFix=false; } else if(fi.status==='resolved'){ fi.status='open'; }
+          else if(r.kind==='issue' && r.fix && r.fix.issueId){ var fi=issues.find(function(y){return y.id===String(r.fix.issueId);}); var fs=String(r.fix.status||''); var extraCh=false;
+              if(fi && fs==='assign'){ var na=Number(r.fix.assignee); if(!isNaN(na)) fi.assignee=na; if(r.fix.pay!=null) fi.pay=Math.abs(Number(r.fix.pay)||0); if(r.fix.bill!=null) fi.bill=Math.abs(Number(r.fix.bill)||0); if(r.fix.priority) fi.priority=r.fix.priority==='urgent'?'urgent':'normal'; if(r.fix.due!=null) fi.due=String(r.fix.due||''); if(r.fix.note!=null) fi.ownerNote=String(r.fix.note||'').slice(0,300);
+                if(fi.status!=='resolved' && fi.assignee>=0 && (!fi.mstatus||fi.mstatus==='new'||fi.mstatus==='seen')) fi.mstatus='assigned';
+                fi.updates=fi.updates||[]; fi.updates.push({at:r.at||new Date().toISOString(),by:x.name,status:'assign',note:(fi.assignee>=0?'To '+(cleaners[fi.assignee]||'?'):'Not assigned')+(fi.pay?' \u00b7 pay '+fmt(fi.pay):'')+(fi.bill?' \u00b7 bill owner '+fmt(fi.bill):'')});
+                if(syncRepairJob(fi)) save('extraJobs',extraJobs); changed++; }
+              else if(fi && MSTATUS[fs]){ fi.updates=fi.updates||[]; var cst=Math.abs(Number(r.fix.cost)||0); fi.updates.push({at:r.at||new Date().toISOString(),by:x.name,status:fs,note:String(r.fix.note||'').slice(0,400),cost:cst,hasPhoto:!!r.hasPhoto,token:x.token,reportId:d.id}); fi.mstatus=fs;
+              if(fs==='fixed'){ fi.status='resolved'; fi.resolvedAt=r.at||new Date().toISOString(); fi.resolvedBy=x.name; fi.seenFix=false; fi.fixNote=String(r.fix.note||'').slice(0,200); var ri2=cleanerIndexByName(x.name); if(!(Number(fi.assignee)>=0) && ri2>=0) fi.assignee=ri2; } else if(fi.status==='resolved'){ fi.status='open'; }
+              if(syncRepairJob(fi)) save('extraJobs',extraJobs);
               if(cst>0) issues.push({id:uid(),type:'expense',status:'pending',propertyId:fi.propertyId||'',text:'Repair: '+String(fi.text||'').slice(0,120),by:x.name,at:r.at||new Date().toISOString(),token:x.token,reportId:d.id,hasPhoto:false,exp:{type:'Repair',item:('Repair — '+String(r.fix.note||fi.text||'')).slice(0,200),amount:cst,own:!!r.fix.own}});
               changed++; } }
           else if(r.kind==='issue'){ var nw={id:uid(),type:'issue',propertyId:r.propertyId||'',text:String(r.text||'').slice(0,600),by:x.name,at:r.at||new Date().toISOString(),status:'open',token:x.token,reportId:d.id,hasPhoto:!!r.hasPhoto}; var dfx=defaultFixer(), ri=cleanerIndexByName(x.name); if(dfx>=0 && dfx!==ri){ nw.assignee=dfx; nw.mstatus='assigned'; } else if(dfx>=0 && dfx===ri){ nw.assignee=dfx; nw.mstatus='seen'; } issues.push(nw); changed++; }
@@ -5516,9 +5536,9 @@ body.role-ops .fin{display:none!important}
     var open=issues.filter(function(x){return x.type!=='photo' && x.type!=='expense' && x.type!=='extrareq' && x.status!=='resolved';}).slice().reverse();
     var done=issues.filter(function(x){return x.type!=='photo' && x.type!=='expense' && x.type!=='extrareq' && x.status==='resolved';}).slice(-12).reverse();
     panel.appendChild(el('div',{class:'section-title'},['Problems reported'+(open.length?' ('+open.length+')':'')]));
-    var ms=maintStaffList();
+    var ms=maintStaffList().filter(function(i){return !isMaintSup(i);});
     var top=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px'},[el('button',{type:'button',class:'small ghost',onclick:function(ev){ var b=ev.currentTarget; b.textContent='Checking\u2026'; importCleanerReports(true).then(function(n){ b.textContent=n?('\u2713 '+n+' new'):'No new reports'; }); }},['Check for new reports'])]);
-    if(ms.length){ var ds=el('select',{style:'width:auto'},[el('option',{value:'off'},['nobody (I assign)'])].concat(ms.map(function(i){return el('option',{value:String(i)},[cleaners[i]]);}))); ds.value=staffPay.maintAuto===false?'off':String(defaultFixer()); ds.addEventListener('change',function(){ if(ds.value==='off') staffPay.maintAuto=false; else { staffPay.maintAuto=true; staffPay.maintDefault=Number(ds.value); } save('staffPay',staffPay); });
+    if(ms.length || maintSupList().length){ var ds=el('select',{style:'width:auto'},[el('option',{value:'off'},[maintSupList().length?'nobody ('+cleaners[maintSupList()[0]].split(' ')[0]+' assigns)':'nobody (I assign)'])].concat(ms.map(function(i){return el('option',{value:String(i)},[cleaners[i]]);}))); ds.value=defaultFixer()<0?'off':String(defaultFixer()); ds.addEventListener('change',function(){ if(ds.value==='off') staffPay.maintAuto=false; else { staffPay.maintAuto=true; staffPay.maintDefault=Number(ds.value); } save('staffPay',staffPay); });
       top.appendChild(el('label',{style:'display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-soft)'},['New problems go to',ds])); }
     else top.appendChild(el('span',{style:'font-size:12px;color:var(--ink-soft)'},['Tip: add your maintenance person in Cleaning \u2192 Staff with the role \u201cMaintenance\u201d to send problems to his app.']));
     panel.appendChild(top);
@@ -5534,7 +5554,8 @@ body.role-ops .fin{display:none!important}
         el('div',{class:'top'},[el('div',{},[el('div',{class:'nm'},[propShort(x.propertyId)||'Unit']),el('div',{class:'bits'},[(x.by?x.by+' \u00b7 ':'')+new Date(x.at).toLocaleString('en-PH',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+(Number(x.assignee)>=0&&cleaners[x.assignee]?' \u00b7 \uD83D\uDD27 '+cleaners[x.assignee]:'')])]), badge]),
         el('div',{style:'font-size:14px;margin-top:8px;white-space:pre-line'},[x.text||'']), img
       ]);
-      if(x.ownerNote) c.appendChild(el('div',{style:'font-size:13px;margin-top:6px;color:var(--ink-soft)'},['\uD83D\uDCDD Your note: '+x.ownerNote]));
+      if(x.ownerNote) c.appendChild(el('div',{style:'font-size:13px;margin-top:6px;color:var(--ink-soft)'},['\uD83D\uDCDD Note: '+x.ownerNote]));
+      if(!isOpen && (x.pay||x.bill)) c.appendChild(el('div',{style:'font-size:12.5px;margin-top:6px;color:var(--ink-soft)'},['\uD83D\uDCB5 '+(x.pay?'Staff pay '+fmt(x.pay)+(cleaners[x.assignee]?' ('+cleaners[x.assignee]+')':''):'')+(x.pay&&x.bill?' \u00b7 ':'')+(x.bill?'Billed to owner '+fmt(x.bill):'')+' \u2014 added as a Repair extra job']));
       if((x.updates||[]).length){ var ul=el('div',{class:'mupds'}); x.updates.slice(-8).forEach(function(u){ ul.appendChild(updRow(u)); }); c.appendChild(ul); }
       if(isOpen){
         var as=el('select',{style:'width:auto;max-width:100%'},[el('option',{value:'-1'},['\u2014 not assigned \u2014'])].concat(cleaners.map(function(n,i){ return isStopped(i)?null:el('option',{value:String(i)},[n+(isMaintStaff(i)?' (maintenance)':'')]); }).filter(Boolean)));
@@ -5542,15 +5563,16 @@ body.role-ops .fin{display:none!important}
         var pr=el('select',{style:'width:auto'},[el('option',{value:'normal'},['Normal']),el('option',{value:'urgent'},['\u26a1 Urgent'])]); pr.value=x.priority||'normal';
         var du=el('input',{type:'date',value:x.due||'',style:'width:auto'});
         var nt=el('input',{value:x.ownerNote||'',placeholder:'Note for the fixer, e.g. guest arrives 3PM, key at lobby',style:'flex:1;min-width:180px'});
-        function sv(){ var a=Number(as.value); if(a!==Number(x.assignee)){ x.assignee=a; if(a>=0 && (!x.mstatus||x.mstatus==='new'||x.mstatus==='seen')) x.mstatus='assigned'; if(a<0) x.mstatus='new'; } x.priority=pr.value; x.due=du.value||''; x.ownerNote=nt.value.trim().slice(0,300); save('issues',issues).then(function(){ try{ toast(a>=0?'Sent to '+cleaners[a]+'\u2019s app':'Saved'); }catch(e){} render(); }); }
-        [as,pr,du].forEach(function(e2){ e2.addEventListener('change',sv); }); nt.addEventListener('change',sv);
-        c.appendChild(el('div',{class:'massign'},[el('label',{},['Fixer',as]),el('label',{},['Priority',pr]),el('label',{},['Fix by',du]),el('label',{style:'flex:1;min-width:200px'},['Note',nt])]));
+        var py=el('input',{type:'number',min:'0',value:x.pay||'',placeholder:'0',style:'width:90px'}), bl=el('input',{type:'number',min:'0',value:x.bill||'',placeholder:'0',style:'width:100px'});
+        function sv(){ var a=Number(as.value); if(a!==Number(x.assignee)){ x.assignee=a; if(a>=0 && (!x.mstatus||x.mstatus==='new'||x.mstatus==='seen')) x.mstatus='assigned'; if(a<0) x.mstatus='new'; } x.priority=pr.value; x.due=du.value||''; x.ownerNote=nt.value.trim().slice(0,300); x.pay=Math.abs(Number(py.value)||0); x.bill=Math.abs(Number(bl.value)||0); saveIssue(x).then(function(){ try{ toast(a>=0?'Sent to '+cleaners[a]+'\u2019s app':'Saved'); }catch(e){} render(); }); }
+        [as,pr,du,py,bl].forEach(function(e2){ e2.addEventListener('change',sv); }); nt.addEventListener('change',sv);
+        c.appendChild(el('div',{class:'massign'},[el('label',{},['Fixer',as]),el('label',{},['Priority',pr]),el('label',{},['Fix by',du]),el('label',{},['Staff pay \u20B1',py]),el('label',{},['Bill owner \u20B1',bl]),el('label',{style:'flex:1;min-width:200px'},['Note',nt])]));
         c.appendChild(el('div',{class:'payacts'},[
-          el('button',{type:'button',onclick:function(){ x.status='resolved'; x.mstatus='fixed'; x.resolvedAt=new Date().toISOString(); x.resolvedBy='You'; save('issues',issues).then(render); }},['Mark fixed']),
+          el('button',{type:'button',onclick:function(){ x.status='resolved'; x.mstatus='fixed'; x.resolvedAt=new Date().toISOString(); x.resolvedBy='You'; saveIssue(x).then(render); }},['Mark fixed']),
           el('button',{type:'button',class:'ghost',onclick:function(){ activeTab='expenses'; expensePrefill={propertyId:x.propertyId,category:'Maintenance',note:String(x.text||'').slice(0,80)}; render(); }},['Add repair expense'])
         ]));
       } else {
-        c.appendChild(el('div',{class:'payacts'},[el('button',{type:'button',class:'ghost',onclick:function(){ x.status='open'; x.mstatus=Number(x.assignee)>=0?'assigned':'new'; x.resolvedAt=''; x.updates=x.updates||[]; x.updates.push({at:new Date().toISOString(),by:'You',status:'assigned',note:'Reopened \u2014 not fixed yet'}); save('issues',issues).then(render); }},['Reopen (not fixed)'])]));
+        c.appendChild(el('div',{class:'payacts'},[el('button',{type:'button',class:'ghost',onclick:function(){ x.status='open'; x.mstatus=Number(x.assignee)>=0?'assigned':'new'; x.resolvedAt=''; x.updates=x.updates||[]; x.updates.push({at:new Date().toISOString(),by:'You',status:'assigned',note:'Reopened \u2014 not fixed yet'}); saveIssue(x).then(render); }},['Reopen (not fixed)'])]));
       }
       return c;
     }

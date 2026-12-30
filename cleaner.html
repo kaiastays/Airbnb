@@ -457,6 +457,8 @@
     }
     app.appendChild(hero);
     var lc0=linenCard(); if(lc0) app.appendChild(lc0);
+    var myProb=(data.problems||[]).filter(function(p){ return probStatus(p)!=='fixed'; });
+    if(myProb.length){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:14px'},['\uD83D\uDD27 Problems to fix ('+myProb.length+')'])); myProb.forEach(function(p){ app.appendChild(probCard(p)); }); }
     if(grp.missed.length) app.appendChild(el('button',{type:'button',class:'missed',onclick:function(){ jobDay='missed'; render(); }},['\u26a0\ufe0f '+grp.missed.length+' past job'+(grp.missed.length>1?'s':'')+' not marked done \u2014 tap to finish']));
     // day tabs
     if(!jobDay || (jobDay==='missed'&&!grp.missed.length)) jobDay='today';
@@ -489,10 +491,12 @@
     if(nc) app.appendChild(nc);
   }
   // ================= Maintenance app (maintenance.html, or a staff member with the Maintenance role) =================
-  function isMaint(){ return MAINT_APP || (data && data.role==='maintenance'); }
+  function isMaint(){ return MAINT_APP || (data && (data.role==='maintenance'||data.role==='maintsup')); }
+  function isSup(){ return !!(data && data.role==='maintsup'); }
+  var assignOpen=null;
   var fixLocal={}; try{ fixLocal=JSON.parse(localStorage.getItem('kaiaFix:'+token)||'{}'); }catch(e){}
   var probView='open', fixForm=null;
-  var MST={assigned:'New',seen:'New',working:'Working on it',parts:'Needs parts / help',fixed:'Fixed'};
+  var MST={assign:'Assigned',new:'Not assigned',assigned:'New',seen:'New',working:'Working on it',parts:'Needs parts / help',fixed:'Fixed'};
   function probStatus(p){ var l=fixLocal[p.id]; if(l && (!p.updates.length || new Date(l.at)>new Date((p.updates[p.updates.length-1]||{}).at||0))) return l.status; return p.status||'assigned'; }
   function sendFix(p,status,note,cost,own,photo){
     return sendReport({kind:'issue',propertyId:p.pid||'',text:'Fix update ('+status+'): '+String(note||'').slice(0,200),fix:{issueId:p.id,status:status,note:String(note||'').slice(0,400),cost:Math.abs(Number(cost)||0),own:!!own},photo:photo||null}).then(function(){
@@ -529,7 +533,11 @@
     if(p.note) c.appendChild(el('div',{class:'mnote'},['\uD83D\uDCDD From manager: '+p.note]));
     var ui=unitInfoBox(p.pid,false); if(ui) c.appendChild(ui);
     if((p.updates||[]).length){ var h=el('div',{class:'pupd'}); p.updates.forEach(function(u){ h.appendChild(el('div',{},[el('b',{},[MST[u.status]||u.status]),' \u00b7 '+(u.by||'')+' \u00b7 '+timeAgo(u.at)+(u.note?' \u2014 '+u.note:'')+(u.cost?' \u00b7 '+peso(u.cost):'')])); }); c.appendChild(h); }
+    if(isSup()) c.appendChild(el('div',{class:'note',style:'margin-top:8px'},['\uD83D\uDC77 '+(p.assigneeName?'Assigned to '+p.assigneeName:'Not assigned yet')+(p.pay?' \u00b7 pay '+peso(p.pay):'')+(p.bill?' \u00b7 bill owner '+peso(p.bill):'')]));
+    else if(p.pay) c.appendChild(el('div',{class:'badge ok'},['You get '+peso(p.pay)+' when fixed']));
+    if(isSup() && assignOpen===p.id){ c.appendChild(assignBox(p)); return c; }
     if(fixForm && fixForm.id===p.id){ c.appendChild(fixFormBox(p,fixForm.status)); return c; }
+    if(isSup()) c.appendChild(el('button',{type:'button',class:done?'ghost':'',style:'width:100%;margin-top:10px',onclick:function(){ assignOpen=p.id; fixForm=null; render(); }},[done?'\u270e Edit pay / owner bill':(p.assigneeName?'\uD83D\uDC77 Change assignment':'\uD83D\uDC77 Assign')]));
     if(!done){
       var acts=el('div',{class:'pacts'});
       if(st!=='working') acts.appendChild(el('button',{type:'button',class:'ghost',onclick:function(ev){ var b=ev.currentTarget; b.disabled=true; sendFix(p,'working','').then(function(){ toast('Manager can see you are working on it'); render(); }).catch(function(){ b.disabled=false; toast('Could not send \u2014 check your internet.'); }); }},['\uD83D\uDEE0 Working on it']));
@@ -537,6 +545,23 @@
       acts.appendChild(el('button',{type:'button',onclick:function(){ fixForm={id:p.id,status:'fixed'}; render(); }},['\u2705 Fixed']));
       c.appendChild(acts);
     }
+    return c;
+  }
+  function assignBox(p){
+    var c=el('div',{class:'fixform'});
+    var who=el('select',{},[el('option',{value:'-1'},['\u2014 not assigned \u2014'])].concat((data.staff||[]).map(function(s2){ return el('option',{value:String(s2.i)},[s2.name+(s2.role&&s2.role!=='Cleaner'?' ('+s2.role+')':'')]); }))); who.value=String(p.assignee!=null?p.assignee:-1);
+    var pay=el('input',{type:'number',min:'0',inputmode:'decimal',value:p.pay||'',placeholder:'0'}), bill=el('input',{type:'number',min:'0',inputmode:'decimal',value:p.bill||'',placeholder:'0'});
+    var pr=el('select',{},[el('option',{value:'normal'},['Normal']),el('option',{value:'urgent'},['\u26a1 Urgent'])]); pr.value=p.priority||'normal';
+    var du=el('input',{type:'date',value:p.due||''}), nt=el('textarea',{placeholder:'Instructions, e.g. bring a 20A breaker, guest arrives 3PM',style:'min-height:56px'}); nt.value=p.note||'';
+    [['Who will fix it',who],['Staff pay \u20B1 (paid with their weekly pay)',pay],['Bill the unit owner \u20B1 (shows on the owner report)',bill],['Priority',pr],['Fix by',du],['Note for the staff',nt]].forEach(function(f){ c.appendChild(el('label',{class:'f'},[f[0]])); c.appendChild(f[1]); });
+    var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},['Save & send']);
+    send.addEventListener('click',function(){ send.disabled=true; send.textContent='Sending\u2026';
+      var a=Number(who.value), nm=((data.staff||[]).find(function(s2){return s2.i===a;})||{}).name||'';
+      sendReport({kind:'issue',propertyId:p.pid||'',text:'Assigned: '+(nm||'nobody'),fix:{issueId:p.id,status:'assign',assignee:a,pay:Math.abs(Number(pay.value)||0),bill:Math.abs(Number(bill.value)||0),priority:pr.value,due:du.value||'',note:nt.value.trim().slice(0,300)}}).then(function(){
+        p.assignee=a; p.assigneeName=nm; if(p.status==='new'&&a>=0) p.status='assigned'; p.pay=Math.abs(Number(pay.value)||0); p.bill=Math.abs(Number(bill.value)||0); p.priority=pr.value; p.due=du.value||''; p.note=nt.value.trim();
+        assignOpen=null; toast(nm?'Sent to '+nm.split(' ')[0]:'Saved'); render(); }).catch(function(){ send.disabled=false; send.textContent='Try again'; toast('Could not send \u2014 check your internet.'); }); });
+    c.appendChild(send);
+    c.appendChild(el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ assignOpen=null; render(); }},['Cancel']));
     return c;
   }
   function renderMaintJobs(){
@@ -547,10 +572,14 @@
     hero.appendChild(el('div',{class:'hero-top'},[el('span',{},open.length?[el('b',{},[String(open.length)]),' problem'+(open.length>1?'s':'')+' to fix']:['Nothing to fix right now'])]));
     hero.appendChild(el('div',{class:'hero-sub'},[open.length?(urg?'\u26a1 '+urg+' urgent \u2014 do those first':'Tap a problem to see the unit info and send updates'):'New problems from the cleaners or your manager will show here.']));
     app.appendChild(hero);
-    var seg=el('div',{class:'seg'}); [['open','To fix',open.length],['fixed','Fixed',0]].forEach(function(x){ seg.appendChild(el('button',{type:'button',class:probView===x[0]?'on':'',onclick:function(){ probView=x[0]; fixForm=null; render(); }},[x[1],x[2]?el('span',{class:'cnt'},[String(x[2])]):null])); });
+    var unas=open.filter(function(p){ return !(p.assignee>=0); });
+    if(isSup()){ hero.lastChild.textContent=open.length?(unas.length?unas.length+' not assigned yet \u2014 assign them to a cleaner or maintenance':'All problems are assigned'):'New problems from the cleaners will show here.'; }
+    var segs=isSup()?[['unas','Assign',unas.length],['open','All open',0],['fixed','Fixed',0]]:[['open','To fix',open.length],['fixed','Fixed',0]];
+    if(isSup() && probView==='open' && !window.__supInit){ window.__supInit=1; if(unas.length) probView='unas'; }
+    var seg=el('div',{class:'seg'}); segs.forEach(function(x){ seg.appendChild(el('button',{type:'button',class:probView===x[0]?'on':'',onclick:function(){ probView=x[0]; fixForm=null; render(); }},[x[1],x[2]?el('span',{class:'cnt'},[String(x[2])]):null])); });
     app.appendChild(seg);
-    var list=probView==='open'?open.slice().sort(function(a,b){ return (b.priority==='urgent')-(a.priority==='urgent') || String(a.due||'9').localeCompare(String(b.due||'9')) || String(a.at).localeCompare(String(b.at)); }):fixed;
-    if(!list.length) app.appendChild(el('div',{class:'empty'},[probView==='open'?'No problems to fix. \uD83D\uDC4D':'Nothing fixed in the last 7 days yet.']));
+    var list=probView==='unas'?unas.slice():probView==='open'?open.slice().sort(function(a,b){ return (b.priority==='urgent')-(a.priority==='urgent') || String(a.due||'9').localeCompare(String(b.due||'9')) || String(a.at).localeCompare(String(b.at)); }):fixed;
+    if(!list.length) app.appendChild(el('div',{class:'empty'},[probView==='unas'?'Nothing waiting to be assigned. \uD83D\uDC4D':probView==='open'?'No problems to fix. \uD83D\uDC4D':'Nothing fixed in the last 7 days yet.']));
     list.forEach(function(p){ app.appendChild(probCard(p)); });
     var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['Scheduled maintenance'])); app.appendChild(mc); }
     if(nc) app.appendChild(nc);
