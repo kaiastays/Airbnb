@@ -840,7 +840,8 @@ body.role-ops .fin{display:none!important}
       }).catch(function(){ currentRole='owner'; dashOwnerUid=user.uid; startFirestoreSync(db,user.uid); });
     });
   }
-  var props=[], bookings=[], expenses=[], activeTab='today', loaded=false;
+  var props=[], bookings=[], expenses=[], activeTab=(function(){ try{ var h=decodeURIComponent((location.hash||'').slice(1)); if(/^[a-z0-9_-]{2,30}$/i.test(h)) return h; }catch(e){} return 'today'; })(), loaded=false;
+  var _lastTabHash=null; window.addEventListener('popstate',function(){ var h=(location.hash||'').slice(1); if(h && h!==activeTab){ activeTab=h; render(); } });
   var MGMT_FEE_RATE=0.12;
   var CLEANING_CATEGORIES={'Cleaning':1,'Deep cleaning':1,'Grease trap':1,'Aircon cleaning':1};
   var cleaners=['Cleaner A','Cleaner B','Cleaner C','Cleaner D','Cleaner E','Cleaner F'];
@@ -9569,6 +9570,7 @@ body.role-ops .fin{display:none!important}
       panel.appendChild(el('div',{class:'crumb',onclick:function(){goTab('more');}},['\u2039 More \u00b7 '+tabTitle(activeTab)]));
     }
     if(!allowedTab(activeTab)) activeTab='today';
+    try{ if(_lastTabHash!==activeTab){ var nh='#'+activeTab; if(_lastTabHash===null || location.hash===nh) history.replaceState(null,'',nh); else history.pushState(null,'',nh); _lastTabHash=activeTab; } }catch(e){}
     if(isOps()) document.body.classList.add('role-ops'); else document.body.classList.remove('role-ops');
     if(activeTab==='today')renderToday(panel);
     else if(activeTab==='more')renderMore(panel);
