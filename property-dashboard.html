@@ -5324,9 +5324,13 @@ body.role-ops .fin{display:none!important}
     bad.forEach(function(tk){ col.doc(tk).delete().catch(function(){}); });
     pushTokens[name]=(pushTokens[name]||[]).filter(function(x){return bad.indexOf(x)<0;});
   }
+  // next guest after a cleaning: date + check-in time (unit's check-in time) + the guest's arrival time if known
+  function nextGuestAfter(pid,date,excludeId){ return bookings.filter(function(b){ return b.propertyId===pid && b.id!==excludeId && b.checkIn>=date && !/cancel/i.test(b.status||''); }).sort(function(a,c){ return a.checkIn.localeCompare(c.checkIn); })[0]; }
+  function checkInLine(pid,date,excludeId){ var nx=nextGuestAfter(pid,date,excludeId); if(!nx) return ''; var ci=unitInfo(pid).checkIn||'14:00', gap=daysBetween(date,nx.checkIn); if(gap>1) return '';
+    return (gap<=0?'guest check-in today ':'next guest tomorrow ')+fmtEta(ci)+(nx.eta?' (arriving ~'+fmtEta(nx.eta)+')':''); }
   function pushJobsFor(idx,days){
     var t=today(), out=[];
-    computeCleaningTasks(t,days).filter(function(x){return x.cleanerIndex===idx;}).forEach(function(x){ out.push({key:'c|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'clean',date:x.date,property:propShort(x.propertyId),sameDay:!!x.sameDay}); });
+    computeCleaningTasks(t,days).filter(function(x){return x.cleanerIndex===idx;}).forEach(function(x){ var cl=checkInLine(x.propertyId,x.date,x.id); out.push({key:'c|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'clean',date:x.date,property:propShort(x.propertyId)+(cl?' \u2014 '+cl:''),sameDay:!!x.sameDay}); });
     computeSupervisionTasks(t,days).filter(function(x){return x.personIndex===idx;}).forEach(function(x){ out.push({key:'s|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'sup',date:x.date,property:propShort(x.propertyId),sameDay:false}); });
     extraJobsBetween(t,addDays(t,days)).filter(function(x){return Number(x.personIndex)===idx;}).forEach(function(x){ out.push({key:'x|'+x.id+'|'+x.date+'|'+x.propertyId,kind:'extra',type:x.type,date:x.date,property:propShort(x.propertyId),sameDay:false}); });
     issues.filter(function(x){ return x.type==='issue' && x.status!=='resolved' && Number(x.assignee)===idx && x.due===t; }).forEach(function(x){ out.push({key:'pd|'+x.id+'|'+x.due,kind:'probdue',date:t,property:propShort(x.propertyId),text:String(x.text||'').slice(0,60)+(x.when==='checkout'?' (after check-out)':'')}); });
@@ -5360,7 +5364,7 @@ body.role-ops .fin{display:none!important}
     var pc=pushCfg();
     var box=el('div',{class:'hsec',style:'max-width:640px;margin-top:16px'});
     box.appendChild(el('div',{style:'font-weight:600;font-size:15px;margin-bottom:4px'},['\uD83D\uDD14 Phone notifications for cleaners']));
-    box.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft);margin-bottom:10px'},['Cleaners get a notification at 6 PM for tomorrow\u2019s jobs, and right away when a new booking or date change gives them a job.']));
+    box.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft);margin-bottom:10px'},['Cleaners get a notification at 6 PM for tomorrow\u2019s jobs, at 7 AM for today\u2019s jobs (with the next guest\u2019s check-in time), and right away when a new booking or date change gives them a job.']));
     var stat=el('div',{style:'font-size:13px;margin-bottom:10px;color:'+(pc.connected?'var(--accent)':'var(--amber)')},[pc.connected?'\u2713 Connected'+(pc.projectId?' ('+pc.projectId+')':'')+' \u2014 6 PM reminders are on':'Not set up yet \u2014 follow the 3 steps below (about 15 minutes, once).']);
     box.appendChild(stat);
     if(pc.lastError) box.appendChild(el('div',{style:'font-size:12.5px;color:var(--rust);margin-bottom:8px'},['Last problem: '+pc.lastError]));
@@ -5641,7 +5645,7 @@ body.role-ops .fin{display:none!important}
   function cleanerPayload(idx){
     var name=cleaners[idx], t=today(), from=addDays(t,-7), to=addDays(t,21);
     var jobs=[];
-    computeCleaningTasks(from,28).filter(function(x){return x.cleanerIndex===idx;}).forEach(function(x){ var nx=bookings.filter(function(b){return b.propertyId===x.propertyId && b.id!==x.id && b.checkIn>=x.date;}).sort(function(a2,b2){return a2.checkIn.localeCompare(b2.checkIn);})[0]; var curB=bookings.find(function(bb){return bb.id===x.id;}); jobs.push({out:outDetails(curB),next:nx&&nx.checkIn<=addDays(x.date,3)?guestDetails(nx):null,id:x.id,kind:'clean',date:x.date,property:propName(x.propertyId),pid:x.propertyId,guest:String(x.guest||'').split(' ')[0],pay:x.pay,done:x.done,sameDay:!!x.sameDay,nextIn:nx?nx.checkIn:'',nextGuest:nx?String(nx.guest||'').split(' ')[0]:''}); });
+    computeCleaningTasks(from,28).filter(function(x){return x.cleanerIndex===idx;}).forEach(function(x){ var nx=bookings.filter(function(b){return b.propertyId===x.propertyId && b.id!==x.id && b.checkIn>=x.date;}).sort(function(a2,b2){return a2.checkIn.localeCompare(b2.checkIn);})[0]; var curB=bookings.find(function(bb){return bb.id===x.id;}); jobs.push({out:outDetails(curB),next:nx&&nx.checkIn<=addDays(x.date,3)?guestDetails(nx):null,id:x.id,kind:'clean',date:x.date,property:propName(x.propertyId),pid:x.propertyId,guest:String(x.guest||'').split(' ')[0],pay:x.pay,done:x.done,sameDay:!!x.sameDay,nextIn:nx?nx.checkIn:'',nextGuest:nx?String(nx.guest||'').split(' ')[0]:'',nextTime:nx?(unitInfo(x.propertyId).checkIn||'14:00'):'',nextEta:nx&&nx.eta?nx.eta:''}); });
     computeSupervisionTasks(from,28).filter(function(x){return x.personIndex===idx;}).forEach(function(x){ jobs.push({g:guestDetails(bookings.find(function(b){return b.id===x.id;})),id:x.id,kind:'sup',date:x.date,property:propName(x.propertyId),pid:x.propertyId,guest:String(x.guest||'').split(' ')[0],pay:x.pay}); });
     bookings.filter(function(b){return b.checkIn>=from && b.checkIn<to;}).map(buildDesignTask).filter(function(x){return x && x.personIndex===idx;}).forEach(function(x){ jobs.push({g:guestDetails(bookings.find(function(b){return b.id===x.id;})),id:x.id,kind:'design',date:x.date,property:propName(x.propertyId),pid:x.propertyId,count:x.count,pay:x.pay}); });
     extraJobsBetween(from,to).filter(function(x){return Number(x.personIndex)===idx;}).forEach(function(x){ var gb=x.bookingId?bookings.find(function(b){return b.id===x.bookingId;}):null; jobs.push({id:x.id,kind:'extra',type:x.type,date:x.date,property:propName(x.propertyId),pid:x.propertyId,pay:Math.abs(Number(x.pay)||0),done:!!cleaningDone[x.id],note:hidePhones(x.note||'').slice(0,300),time:x.time||'',guest:gb?String(gb.guest||'').split(' ')[0]:''}); });
@@ -7240,7 +7244,7 @@ body.role-ops .fin{display:none!important}
     bookings.push({id:uid(),propertyId:pid,guest:guest,phone:ev.phone4?('…'+ev.phone4):'',email:'',channel:feedLabel(ev.feed),checkIn:ev.start,checkOut:ev.end,amount:0,checkedIn:false,checkedOut:false,source:'ical',icalUid:ev.uid,icalCode:ev.code||''});
   }
 
-  var SCRIPT_VERSION=11;
+  var SCRIPT_VERSION=12;
   function scriptCode(){
     return [
       "// Calendar relay for your property dashboard (version "+SCRIPT_VERSION+").",
@@ -7494,6 +7498,7 @@ body.role-ops .fin{display:none!important}
       "  try { fcmAccessToken(); } catch (err) { return { ok: false, version: VERSION, error: 'Google did not accept the key: ' + err }; }",
       "  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendEveningPush') ScriptApp.deleteTrigger(t); });",
       "  ScriptApp.newTrigger('sendEveningPush').timeBased().everyDays(1).atHour(18).nearMinute(0).inTimezone(TZ).create();",
+      "  ensureMorningTrigger();",
       "  return { ok: true, version: VERSION, projectId: sa.project_id };",
       "}",
       "function b64u(x) { return Utilities.base64EncodeWebSafe(x).replace(/=+$/, ''); }",
@@ -7537,8 +7542,28 @@ body.role-ops .fin{display:none!important}
       "  sp.setProperty('pushUpdatedAt', o.updatedAt || new Date().toISOString());",
       "  return { ok: true, version: VERSION, saved: (o.people || []).length };",
       "}",
+      "function ensureMorningTrigger() {",
+      "  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sendMorningPush'; });",
+      "  if (!has) ScriptApp.newTrigger('sendMorningPush').timeBased().everyDays(1).atHour(7).nearMinute(0).inTimezone(TZ).create();",
+      "}",
+      "// Runs every day at 7 AM (Manila): today's jobs, with the next guest's check-in time.",
+      "function sendMorningPush() {",
+      "  var sp = PropertiesService.getScriptProperties();",
+      "  var td = ymd(new Date()), log = [];",
+      "  sp.getKeys().filter(function (k) { return k.indexOf('pushP_') === 0; }).forEach(function (k) {",
+      "    var p = JSON.parse(sp.getProperty(k) || 'null'); if (!p || !p.tokens || !p.tokens.length) return;",
+      "    var jobs = (p.jobs || []).filter(function (j) { return j.date === td; });",
+      "    if (!jobs.length) return;",
+      "    var urgent = jobs.some(function (j) { return j.sameDay; });",
+      "    var lines = jobs.map(function (j) { return (j.kind === 'clean' ? 'Cleaning' : j.kind === 'extra' ? (j.type || 'Extra job') : 'Job') + ' \u00b7 ' + j.property; });",
+      "    try { var r = fcmSend(p.tokens, 'Today: ' + jobs.length + ' job' + (jobs.length > 1 ? 's' : '') + (urgent ? ' \u26a1' : ''), lines.join('\\n'), p.link, urgent); log.push(p.name + ': ' + r.sent); } catch (err) { log.push(p.name + ': ' + err); }",
+      "  });",
+      "  Logger.log('Morning push ' + td + ' \u2014 ' + log.join(', '));",
+      "  return log;",
+      "}",
       "// Runs every day at 6 PM (Manila): tomorrow's jobs for each cleaner.",
       "function sendEveningPush() {",
+      "  try { ensureMorningTrigger(); } catch (e) {}",
       "  var sp = PropertiesService.getScriptProperties();",
       "  var tmr = addD(ymd(new Date()), 1), log = [];",
       "  sp.getKeys().filter(function (k) { return k.indexOf('pushP_') === 0; }).forEach(function (k) {",

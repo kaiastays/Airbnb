@@ -90,6 +90,7 @@
   .photo-prev{max-width:100%;border-radius:10px;margin-top:10px;display:block}
   label.f{display:block;font-size:13px;font-weight:500;margin:12px 0 6px}
   .fbcard.new{border-left:4px solid var(--amber)}.fbitem{border-top:1px solid var(--line);padding:10px 0}.fbitem.seen{opacity:.75}
+  .citime{font-size:14px;font-weight:600;color:#8A4B0F;background:#FDF0DC;border-radius:8px;padding:7px 10px;margin:6px 0}
   .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
   .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
   .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
@@ -636,6 +637,7 @@
     var gap=Math.round((new Date(j.nextIn+'T00:00:00Z')-new Date(j.date+'T00:00:00Z'))/86400000);
     return Math.max(0,gap)*10;
   }
+  function daysDiff(a,b){ return Math.round((new Date(b+'T00:00:00Z')-new Date(a+'T00:00:00Z'))/86400000); }
   function reasonFor(j){
     if(!j.nextIn) return 'No next guest booked yet';
     var gap=Math.round((new Date(j.nextIn+'T00:00:00Z')-new Date(j.date+'T00:00:00Z'))/86400000);
@@ -726,6 +728,7 @@
       (j.kind==='clean'&&j.linen&&!(j.done||doneLocal[j.id]))?pickupButton(j):null,
       el('div',{class:'top'},[el('div',{style:'display:flex;gap:10px;align-items:flex-start'},[o.n?el('span',{class:'ordn'},[String(o.n)]):null,el('div',{},[el('b',{},[String(j.property).split(' | ')[0]]),el('div',{class:'k'},[(j.kind==='extra'?'':kind)+(j.guest?(j.kind==='extra'?'':' \u00b7 ')+j.guest:'')]),(j.kind==='clean'&&!isDone&&o.n!==undefined&&!j.sameDay)?el('div',{class:'k',style:'color:var(--accent)'},[reasonFor(j)]):null])]),el('div',{class:'pay'},[peso(j.pay)])]),
       j.sameDay&&!isDone?el('span',{class:'badge sd'},['\u26a1 Next guest arrives the same day \u2014 clean first']):null,
+      (j.kind==='clean'&&!isDone&&j.nextIn&&j.nextTime&&daysDiff(j.date,j.nextIn)<=1)?el('div',{class:'citime'},['\uD83D\uDD51 '+(daysDiff(j.date,j.nextIn)<=0?'Guest check-in today at ':'Next guest check-in tomorrow at ')+fmtEta(j.nextTime)+(j.nextEta?' \u00b7 arriving around '+fmtEta(j.nextEta):'')+(daysDiff(j.date,j.nextIn)<=0?' \u2014 finish before then':'')]):null,
       isDone?el('span',{class:'badge ok'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent to manager':'')]):null
     ]);
     var ob=outBox(j); if(ob && !isDone) c.appendChild(ob);
