@@ -557,7 +557,8 @@
     c.appendChild(el('div',{style:'font-size:15px;margin-top:8px;white-space:pre-line;line-height:1.45'},[p.text||'']));
     if(p.photo) c.appendChild(el('img',{src:p.photo,class:'photo-prev',style:'display:block',alt:'Photo of the problem'}));
     else if(p.hadPhoto) c.appendChild(el('div',{class:'note',style:'margin-top:6px'},['\uD83D\uDCF7 There is a photo \u2014 ask your manager if you need it.']));
-    if(p.due&&!done) c.appendChild(el('div',{class:'badge sd'},['Fix by '+nice(p.due,{weekday:'short',month:'short',day:'numeric'})]));
+    if(p.whenText&&!done) c.appendChild(el('div',{class:'mnote',style:'background:var(--accent-l)'},['\u23F0 '+p.whenText]));
+    else if(p.due&&!done) c.appendChild(el('div',{class:'badge sd'},['Fix by '+nice(p.due,{weekday:'short',month:'short',day:'numeric'})]));
     if(p.note) c.appendChild(el('div',{class:'mnote'},['\uD83D\uDCDD From manager: '+p.note]));
     var ui=unitInfoBox(p.pid,false); if(ui) c.appendChild(ui);
     if((p.updates||[]).length){ var h=el('div',{class:'pupd'}); p.updates.forEach(function(u){ h.appendChild(el('div',{},[el('b',{},[MST[u.status]||u.status]),' \u00b7 '+(u.by||'')+' \u00b7 '+timeAgo(u.at)+(u.note?' \u2014 '+u.note:'')+(u.cost?' \u00b7 '+peso(u.cost):'')])); }); c.appendChild(h); }
@@ -580,12 +581,13 @@
     var who=el('select',{},[el('option',{value:'-1'},['\u2014 not assigned \u2014'])].concat((data.staff||[]).map(function(s2){ return el('option',{value:String(s2.i)},[s2.name+(s2.role&&s2.role!=='Cleaner'?' ('+s2.role+')':'')]); }))); who.value=String(p.assignee!=null?p.assignee:-1);
     var pay=el('input',{type:'number',min:'0',inputmode:'decimal',value:p.pay||'',placeholder:'0'}), bill=el('input',{type:'number',min:'0',inputmode:'decimal',value:p.bill||'',placeholder:'0'});
     var pr=el('select',{},[el('option',{value:'normal'},['Normal']),el('option',{value:'urgent'},['\u26a1 Urgent'])]); pr.value=p.priority||'normal';
+    var wh=el('select',{},[el('option',{value:''},['\u2014 choose \u2014']),el('option',{value:'stay'},['During the stay (guest is in)']),el('option',{value:'checkout'},['After guest check-out']),el('option',{value:'now'},['Now \u2014 unit is vacant / urgent'])]); wh.value=p.when||'';
     var du=el('input',{type:'date',value:p.due||''}), nt=el('textarea',{placeholder:'Instructions, e.g. bring a 20A breaker, guest arrives 3PM',style:'min-height:56px'}); nt.value=p.note||'';
-    [['Who will fix it',who],['Staff pay \u20B1 (paid with their weekly pay)',pay],['Bill the unit owner \u20B1 (shows on the owner report)',bill],['Priority',pr],['Fix by',du],['Note for the staff',nt]].forEach(function(f){ c.appendChild(el('label',{class:'f'},[f[0]])); c.appendChild(f[1]); });
+    [['Who will fix it',who],['Staff pay \u20B1 (paid with their weekly pay)',pay],['Bill the unit owner \u20B1 (shows on the owner report)',bill],['Priority',pr],['When to fix',wh],['Fix on / by (leave blank for check-out day)',du],['Note for the staff',nt]].forEach(function(f){ c.appendChild(el('label',{class:'f'},[f[0]])); c.appendChild(f[1]); });
     var send=el('button',{type:'button',style:'width:100%;margin-top:12px'},['Save & send']);
     send.addEventListener('click',function(){ send.disabled=true; send.textContent='Sending\u2026';
       var a=Number(who.value), nm=((data.staff||[]).find(function(s2){return s2.i===a;})||{}).name||'';
-      sendReport({kind:'issue',propertyId:p.pid||'',text:'Assigned: '+(nm||'nobody'),fix:{issueId:p.id,status:'assign',assignee:a,pay:Math.abs(Number(pay.value)||0),bill:Math.abs(Number(bill.value)||0),priority:pr.value,due:du.value||'',note:nt.value.trim().slice(0,300)}}).then(function(){
+      sendReport({kind:'issue',propertyId:p.pid||'',text:'Assigned: '+(nm||'nobody'),fix:{issueId:p.id,status:'assign',assignee:a,pay:Math.abs(Number(pay.value)||0),bill:Math.abs(Number(bill.value)||0),priority:pr.value,when:wh.value,due:du.value||'',note:nt.value.trim().slice(0,300)}}).then(function(){
         p.assignee=a; p.assigneeName=nm; if(p.status==='new'&&a>=0) p.status='assigned'; p.pay=Math.abs(Number(pay.value)||0); p.bill=Math.abs(Number(bill.value)||0); p.priority=pr.value; p.due=du.value||''; p.note=nt.value.trim();
         assignOpen=null; toast(nm?'Sent to '+nm.split(' ')[0]:'Saved'); render(); }).catch(function(){ send.disabled=false; send.textContent='Try again'; toast('Could not send \u2014 check your internet.'); }); });
     c.appendChild(send);
