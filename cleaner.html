@@ -92,6 +92,7 @@
   .fbcard.new{border-left:4px solid var(--amber)}.fbitem{border-top:1px solid var(--line);padding:10px 0}.fbitem.seen{opacity:.75}
   .citime{font-size:14px;font-weight:600;color:#8A4B0F;background:#FDF0DC;border-radius:8px;padding:7px 10px;margin:6px 0}
   .linform{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0 10px}.linline select{flex:1;min-width:0}
+  .chkbox{border:2px solid #E0A526;background:#FFF8E6;border-radius:12px;padding:12px;margin:10px 0}.chkbox.ok{border-color:var(--green);background:#EEF7F0}.chkitem{border-top:1px solid #F0DFB0;padding:10px 0 4px}
   .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
   .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
   .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
@@ -711,6 +712,28 @@
     return d;
   }
   var depSent={}; try{ depSent=JSON.parse(localStorage.getItem('kaiaDep:'+token)||'{}'); }catch(e){}
+  // reported problems / guest complaints for this unit: check each one during the cleaning
+  var chkLocal={}; try{ chkLocal=JSON.parse(localStorage.getItem('kaiaChk:'+token)||'{}'); }catch(e){}
+  function pendingChecks(j){ return (j.toCheck||[]).filter(function(c){ return !chkLocal[j.id+'|'+c.id]; }); }
+  function checkBox(j){
+    var list=j.toCheck||[]; if(!list.length) return null;
+    var left=pendingChecks(j).length;
+    var box=el('div',{class:'chkbox'+(left?'':' ok')},[el('div',{style:'font-weight:700;font-size:15px'},[left?'\u26A0\uFE0F Check these in the unit before you finish ('+left+')':'\u2713 All reported issues checked']),
+      left?el('div',{class:'note',style:'margin:2px 0 6px'},['Reported before. Look at each one and tell your manager if it is fixed now or still there, so it does not happen again to the next guest.']):null]);
+    list.forEach(function(c){ var k=j.id+'|'+c.id, done=chkLocal[k];
+      var it=el('div',{class:'chkitem'},[el('div',{style:'font-size:14.5px;line-height:1.4'},[c.text]),el('div',{class:'note'},[(c.by?'Reported by '+c.by+' \u00b7 ':'')+(c.at?nice(c.at,{month:'short',day:'numeric'}):'')+(c.last?' \u00b7 last update: '+c.last:'')])]);
+      if(done){ it.appendChild(el('div',{class:'note',style:'margin-top:4px;color:'+(done==='ok'?'var(--green)':'var(--rust)')+';font-weight:600'},[done==='ok'?'\u2713 You said: fixed / OK now':'\u2717 You said: still there \u2014 manager informed'])); box.appendChild(it); return; }
+      var nt=el('input',{placeholder:'Note (optional), e.g. replaced the bulb / drain still slow',style:'margin-top:6px'});
+      function send(ok,btn){ btn.disabled=true;
+        var rep2=c.src==='review'?{kind:'issue',propertyId:j.pid||'',text:'Guest complaint checked: '+(ok?'fixed':'still there')+(nt.value.trim()?' \u2014 '+nt.value.trim():''),reviewCheck:{bookingId:c.id,ok:ok,note:nt.value.trim().slice(0,200)}}
+          :{kind:'issue',propertyId:j.pid||'',text:'Checked: '+(ok?'fixed':'still there')+(nt.value.trim()?' \u2014 '+nt.value.trim():''),fix:{issueId:c.id,status:ok?'fixed':'still',note:(ok?'Checked during cleaning \u2014 OK now':'Checked during cleaning \u2014 still there')+(nt.value.trim()?': '+nt.value.trim():'')}};
+        sendReport(rep2).then(function(){ chkLocal[k]=ok?'ok':'still'; try{ localStorage.setItem('kaiaChk:'+token,JSON.stringify(chkLocal)); }catch(e){} toast(ok?'Thank you!':'Manager informed'); render(); })
+          .catch(function(){ btn.disabled=false; toast('Could not send \u2014 check your internet.'); }); }
+      var okB=el('button',{type:'button',class:'small'},['\u2713 Fixed / OK now']), noB=el('button',{type:'button',class:'small ghost',style:'color:var(--rust)'},['\u2717 Still there']);
+      okB.addEventListener('click',function(){ send(true,okB); }); noB.addEventListener('click',function(){ send(false,noB); });
+      it.appendChild(nt); it.appendChild(el('div',{style:'display:flex;gap:6px;margin-top:6px'},[okB,noB])); box.appendChild(it); });
+    return box;
+  }
   function outBox(j){
     if(j.kind!=='clean' || !j.out) return null;
     var o=j.out, bits=[];
@@ -758,6 +781,7 @@
       isDone?el('span',{class:'badge ok'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent to manager':'')]):null
     ]);
     var ob=outBox(j); if(ob && !isDone) c.appendChild(ob);
+    var cb=(!isDone)?checkBox(j):null; if(cb) c.appendChild(cb);
     var db=detailsBox(j); if(db && !isDone) c.appendChild(db);
     var ui=unitInfoBox(j.pid,false); if(ui && !isDone) c.appendChild(ui);
     if(o.up||o.down) c.appendChild(el('div',{class:'mv'},[o.up?el('button',{type:'button',class:'ghost',onclick:o.up},['\u2191 Earlier']):null,o.down?el('button',{type:'button',class:'ghost',onclick:o.down},['\u2193 Later']):null]));
@@ -775,6 +799,7 @@
       btn.addEventListener('click',function(){
         var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE photo'); if(!phCount(pkey,'after')) miss.push('AFTER photo');
         if(miss.length && !confirm('You have not sent '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0])+' yet.\n\nPlease take the photos first. Mark as done anyway?')) return;
+        var pc=pendingChecks(j); if(pc.length && !confirm(pc.length+' reported issue'+(pc.length>1?'s are':' is')+' not checked yet:\n\u2022 '+pc.slice(0,4).map(function(c){return String(c.text).slice(0,70);}).join('\n\u2022 ')+'\n\nPlease check '+(pc.length>1?'them':'it')+' and tap Fixed or Still there. Mark as done anyway?')) return;
         var cs=checkSummary(j);
         if(cs.used && cs.missed.length && !confirm(cs.missed.length+' checklist item'+(cs.missed.length>1?'s are':' is')+' not ticked:\n\u2022 '+cs.missed.slice(0,6).join('\n\u2022 ')+(cs.missed.length>6?'\n\u2026':'')+'\n\nMark as done anyway? Your manager will see what was not ticked.')) return;
         btn.disabled=true; btn.textContent='Sending\u2026';
