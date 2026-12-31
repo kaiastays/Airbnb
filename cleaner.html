@@ -447,6 +447,15 @@
       c.appendChild(it); });
     return c;
   }
+  var pickLocal={}; try{ pickLocal=JSON.parse(localStorage.getItem('kaiaPick:'+token)||'{}'); }catch(e){}
+  function pickupButton(j){
+    if(j.linen.picked || pickLocal[j.id]) return el('div',{class:'note',style:'margin:0 0 6px;color:var(--green)'},['\u2713 Clean linens picked up']);
+    var b=el('button',{type:'button',class:'ghost small',style:'margin:0 0 8px'},['\uD83E\uDDFA I picked up the clean linens for this job']);
+    b.addEventListener('click',function(ev){ ev.stopPropagation(); b.disabled=true; b.textContent='Sending\u2026';
+      sendReport({kind:'issue',linenPickup:true,bookingId:j.id,propertyId:j.pid||'',text:'Clean linens picked up: '+(j.linen.txt||'')}).then(function(){ pickLocal[j.id]=todayStr(); try{ localStorage.setItem('kaiaPick:'+token,JSON.stringify(pickLocal)); }catch(e){} toast('Noted \u2014 thank you!'); render(); })
+      .catch(function(){ b.disabled=false; b.textContent='\uD83E\uDDFA I picked up the clean linens for this job'; toast('Could not send \u2014 check your internet.'); }); });
+    return b;
+  }
   function linenCard(){
     var list=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];});
     if(!list.length) return null;
@@ -714,6 +723,7 @@
     var c=el('div',{class:'card job '+TY[1]+(isDone?' done':'')},[
       el('div',{class:'tychip'},[TY[0]]),
       (j.kind==='clean'&&j.linen)?el('div',{class:'note',style:'margin:-2px 0 6px'},[el('b',{style:'font-weight:600;color:var(--ink)'},['\uD83D\uDECF Prepare'+(j.linen.forPax?' for '+j.linen.forPax+' guests':'')+': ']),(j.linen.txt||(j.linen.qty+' '+(j.linen.size==='double'?'double':'queen')+' bedsheet set'+(j.linen.qty>1?'s':'')))]):null,
+      (j.kind==='clean'&&j.linen&&!(j.done||doneLocal[j.id]))?pickupButton(j):null,
       el('div',{class:'top'},[el('div',{style:'display:flex;gap:10px;align-items:flex-start'},[o.n?el('span',{class:'ordn'},[String(o.n)]):null,el('div',{},[el('b',{},[String(j.property).split(' | ')[0]]),el('div',{class:'k'},[(j.kind==='extra'?'':kind)+(j.guest?(j.kind==='extra'?'':' \u00b7 ')+j.guest:'')]),(j.kind==='clean'&&!isDone&&o.n!==undefined&&!j.sameDay)?el('div',{class:'k',style:'color:var(--accent)'},[reasonFor(j)]):null])]),el('div',{class:'pay'},[peso(j.pay)])]),
       j.sameDay&&!isDone?el('span',{class:'badge sd'},['\u26a1 Next guest arrives the same day \u2014 clean first']):null,
       isDone?el('span',{class:'badge ok'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent to manager':'')]):null
