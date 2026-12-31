@@ -4517,6 +4517,27 @@ body.role-ops .fin{display:none!important}
   }
   function rehireStaff(idx){ var inf=staffInfo(idx); inf.stopped=false; inf.rehired=today(); delete inf.end; var fx=fixedFor(idx); if(fx) delete fx.until; save('staffPay',staffPay); }
   var staffOpen={}, staffAdding=false, staffStopping=null;
+  // merge one staff slot into another: every job, unit, override, pay record and link moves to the person you keep.
+  // The emptied slot is renamed to a placeholder (hidden from pick-lists); nothing is deleted.
+  function mergeStaff(from,to){
+    if(from===to) return Promise.resolve(); pushUndoSnapshot(); var fN=cleaners[from], tN=cleaners[to];
+    function mv(v){ return Number(v)===from?to:v; }
+    props.forEach(function(p){ if(p.cleanerIndex===from) p.cleanerIndex=to; if(p.supervisorIndex===from) p.supervisorIndex=to; if(Array.isArray(p.cleanerSchedule)) p.cleanerSchedule=p.cleanerSchedule.map(function(v){ return Number(v)===from?to:v; }); });
+    Object.keys(cleaningOverrides||{}).forEach(function(k){ if(Number(cleaningOverrides[k])===from) cleaningOverrides[k]=to; });
+    Object.keys(supervisionOverrides||{}).forEach(function(k){ var o=supervisionOverrides[k]; if(o && Number(o.personIndex)===from) o.personIndex=to; });
+    Object.keys(designs||{}).forEach(function(k){ var d=designs[k]; if(d && Number(d.personIndex)===from) d.personIndex=to; });
+    (extraJobs||[]).forEach(function(x){ if(Number(x.personIndex)===from) x.personIndex=to; });
+    (issues||[]).forEach(function(x){ if(Number(x.assignee)===from) x.assignee=to; });
+    bookings.forEach(function(b){ if(b.review){ if(Number(b.review.cleaner)===from) b.review.cleaner=to; if(Number(b.review.sentTo)===from) b.review.sentTo=to; } });
+    if(Number(staffPay.maintDefault)===from) staffPay.maintDefault=to;
+    function mergeKey(obj){ if(!obj) return; Object.keys(obj).forEach(function(k){ if(staffKey(k)===staffKey(fN)){ if(obj[tN]===undefined) obj[tN]=obj[k]; else if(typeof obj[tN]==='object' && typeof obj[k]==='object'){ Object.keys(obj[k]).forEach(function(kk){ if(obj[tN][kk]===undefined||obj[tN][kk]==='') obj[tN][kk]=obj[k][kk]; }); } delete obj[k]; } }); }
+    mergeKey(staffPay.rates); mergeKey(staffPay.fixed); mergeKey(staffPay.info); mergeKey(staffPay.links); mergeKey(pushState.seen);
+    Object.keys(staffPay.paid||{}).forEach(function(w){ var pw=staffPay.paid[w]; if(!pw) return; Object.keys(pw).forEach(function(k){ if(staffKey(k)===staffKey(fN)){ if(pw[tN]===undefined) pw[tN]=pw[k]; delete pw[k]; } }); });
+    Object.keys(staffPay.adj||{}).forEach(function(w){ (staffPay.adj[w]||[]).forEach(function(a){ if(staffKey(a.name)===staffKey(fN)) a.name=tN; }); });
+    var used={}; cleaners.forEach(function(n){ used[n]=1; }); var ph='Cleaner '+String.fromCharCode(65+from); var k2=1; while(used[ph] && ph!==fN){ ph='Cleaner '+String.fromCharCode(65+from)+(++k2); }
+    cleaners[from]=ph;
+    return Promise.all([save('cleaners',cleaners),save('properties',props),save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('designs',designs),save('extraJobs',extraJobs),save('issues',issues),save('bookings',bookings),save('staffPay',staffPay),save('pushState',pushState)]);
+  }
   function renderStaffCards(panel){
     var active=[], former=[]; cleaners.forEach(function(n,i){ (isStopped(i)?former:active).push(i); });
     panel.appendChild(el('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px'},[
@@ -4562,6 +4583,12 @@ body.role-ops .fin{display:none!important}
     acts.appendChild(el('button',{type:'button',class:'small fin',onclick:function(){ staffEarnOpen[i]=!staffEarnOpen[i]; render(); }},[staffEarnOpen[i]?'Hide earnings':'Earnings summary']));
     acts.appendChild(el('button',{type:'button',class:'small ghost',onclick:function(){ staffOpen[i]=!staffOpen[i]; staffStopping=null; render(); }},[staffOpen[i]?'Close':'Edit details']));
     acts.appendChild(el('button',{type:'button',class:'small ghost',style:'color:var(--rust)',onclick:function(){ staffStopping=staffStopping===i?null:i; staffOpen[i]=false; render(); }},['Stopped working']));
+    if(!isPlaceholder(i)) acts.appendChild(el('button',{type:'button',class:'small ghost',title:'Move all jobs, units, pay and links from another name into '+cleaners[i],onclick:function(){
+      var others=cleaners.map(function(n,j){return j;}).filter(function(j){ return j!==i; });
+      var pick=prompt('Merge which name INTO '+cleaners[i]+'? Type the letter:\n\n'+others.map(function(j){ return String.fromCharCode(65+j)+') '+cleaners[j]; }).join('\n')+'\n\nEverything of that name (units, jobs, pay, paid weeks, links) moves to '+cleaners[i]+'. Nothing is deleted.','');
+      if(pick===null) return; var j=String(pick).trim().toUpperCase().charCodeAt(0)-65; if(!(j>=0 && j<cleaners.length) || j===i){ alert('Please type one of the letters shown.'); return; }
+      if(!confirm('Merge '+cleaners[j]+' into '+cleaners[i]+'?\n\nAll of '+cleaners[j]+'\u2019s units, jobs, pay records and link move to '+cleaners[i]+'. (Undo is available right after.)')) return;
+      mergeStaff(j,i).then(function(){ try{ toast('Merged into '+cleaners[i]); }catch(e){} publishCleanerPortals(); render(); }); }},['Merge with\u2026']));
     card.appendChild(acts);
     if(staffEarnOpen[i]) card.appendChild(renderEarnings(i));
     if(staffOpen[i]) card.appendChild(staffForm(i));
