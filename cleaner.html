@@ -93,6 +93,13 @@
   .citime{font-size:14px;font-weight:600;color:#8A4B0F;background:#FDF0DC;border-radius:8px;padding:7px 10px;margin:6px 0}
   .linform{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0 10px}.linline select{flex:1;min-width:0}
   .chkbox{border:2px solid #E0A526;background:#FFF8E6;border-radius:12px;padding:12px;margin:10px 0}.chkbox.ok{border-color:var(--green);background:#EEF7F0}.chkitem{border-top:1px solid #F0DFB0;padding:10px 0 4px}
+  .jt{font-size:19px;font-weight:700;line-height:1.2}.jpay{font-weight:600;font-size:16px;white-space:nowrap}
+  .bring{display:flex;flex-direction:column;gap:6px;background:#F4F7FB;border:1px solid #DCE6F2;border-radius:10px;padding:9px 11px;margin:8px 0;font-size:14px}.bring button{align-self:flex-start;margin:0}
+  .donebtn{width:100%;margin-top:12px;min-height:52px;font-size:16px;font-weight:600}
+  .jdet{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.jdet summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent);padding:6px 0;min-height:32px}
+  .stp .chkbox{margin:6px 0 0}
+  .todo{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 0}.tchip{min-height:40px;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink)}.tchip.red{background:#FBEAE7;border-color:#EDC3BA;color:var(--rust)}.tchip.amber{background:#FFF6E1;border-color:#F0DCA8;color:#7A5410}.tchip.blue{background:#EEF3FA;border-color:#CFDCEE;color:#2F5584}
+  .nbanner{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--accent-l);border:1px solid #CFE0D9;border-radius:12px;padding:8px 10px 8px 12px;margin-top:12px;font-size:14px;font-weight:500}.nbanner button{margin:0;flex:none}
   .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
   .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
   .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
@@ -502,7 +509,7 @@
   }
   var jobDay='';
   function renderJobs(){
-    var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ app.appendChild(nc); nc=null; }
+    var nc=notifCard(); if(nc && !/notifications are on/i.test(nc.textContent)){ var nb2=el('div',{class:'nbanner'},[el('span',{},['\uD83D\uDD14 Get a ding when you get a new job']),el('button',{type:'button',class:'small',onclick:function(){ notifOpen=!notifOpen; render(); }},[notifOpen?'Close':'Turn on'])]); app.appendChild(nb2); if(notifOpen) app.appendChild(nc); nc=null; }
     var t=todayStr(), tm=addDays(t,1);
     var jobs=(data.jobs||[]).filter(function(j){ return j.date>=t || ((j.kind==='clean'||j.kind==='extra') && !j.done && !doneLocal[j.id] && j.date>=addDays(t,-3)); });
     var isD=function(j){ return !!(j.done||doneLocal[j.id]); };
@@ -520,11 +527,15 @@
       hero.appendChild(el('div',{class:'hero-sub'},[nx?'Next job: '+nice(nx.date,{weekday:'long',month:'short',day:'numeric'})+' \u00b7 '+String(nx.property).split(' | ')[0]:'Nothing scheduled yet. Enjoy your rest!']));
     }
     app.appendChild(hero);
-    var fb0=feedbackCard(); if(fb0) app.appendChild(fb0);
-    var lc0=linenCard(); if(lc0) app.appendChild(lc0);
-    var myProb=(data.problems||[]).filter(function(p){ return probStatus(p)!=='fixed'; });
-    if(myProb.length){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:14px'},['\uD83D\uDD27 Problems to fix ('+myProb.length+')'])); myProb.forEach(function(p){ app.appendChild(probCard(p)); }); }
-    if(grp.missed.length) app.appendChild(el('button',{type:'button',class:'missed',onclick:function(){ jobDay='missed'; render(); }},['\u26a0\ufe0f '+grp.missed.length+' past job'+(grp.missed.length>1?'s':'')+' not marked done \u2014 tap to finish']));
+    // to-do strip: everything else waiting for this person, one tap to jump there
+    var fb0=feedbackCard(), lc0=linenCard(), myProb=(data.problems||[]).filter(function(p){ return probStatus(p)!=='fixed'; });
+    var fbNew=(data.feedback||[]).filter(function(f){ return !f.ack && !fbLocal[f.id+'|'+f.sentAt]; }).length, linN=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];}).length;
+    var todo=[]; if(grp.missed.length) todo.push(['\u26a0\uFE0F '+grp.missed.length+' missed job'+(grp.missed.length>1?'s':''),function(){ jobDay='missed'; render(); },'red']);
+    if(fbNew) todo.push(['\uD83D\uDCAC '+fbNew+' guest feedback',function(){ scrollToId('sec-fb'); },'amber']);
+    if(linN) todo.push(['\uD83D\uDECF '+linN+' linens to return',function(){ scrollToId('sec-lin'); },'blue']);
+    if(myProb.length) todo.push(['\uD83D\uDD27 '+myProb.length+' problem'+(myProb.length>1?'s':'')+' to fix',function(){ scrollToId('sec-prob'); },'amber']);
+    if(todo.length) app.appendChild(el('div',{class:'todo'},todo.map(function(x){ return el('button',{type:'button',class:'tchip '+x[2],onclick:x[1]},[x[0]]); })));
+    if(fb0 && fbNew){ fb0.id='sec-fb'; app.appendChild(fb0); fb0=null; }
     // day tabs
     if(!jobDay || (jobDay==='missed'&&!grp.missed.length)) jobDay='today';
     var seg=el('div',{class:'seg'});
@@ -552,9 +563,15 @@
       } else cl.forEach(function(j){ app.appendChild(jobCard(j,{n:0})); });
       extras.forEach(function(j){ app.appendChild(jobCard(j)); });
     });
-    var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['When you are at the unit'])); app.appendChild(mc); }
+    // other tasks, after the jobs
+    if(lc0){ lc0.id='sec-lin'; app.appendChild(lc0); }
+    if(myProb.length){ var ph2=el('div',{class:'sec-h',id:'sec-prob',style:'margin-top:18px'},['\uD83D\uDD27 Problems to fix ('+myProb.length+')']); app.appendChild(ph2); myProb.forEach(function(p){ app.appendChild(probCard(p)); }); }
+    var mc=maintCard(); if(mc){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['Maintenance when you are at the unit'])); app.appendChild(mc); }
+    if(fb0){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:20px'},['Past guest feedback'])); app.appendChild(fb0); }
     if(nc) app.appendChild(nc);
   }
+  var notifOpen=false;
+  function scrollToId(id){ var e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
   // ================= Maintenance app (maintenance.html, or a staff member with the Maintenance role) =================
   function isMaint(){ return MAINT_APP || (data && (data.role==='maintenance'||data.role==='maintsup')); }
   function isSup(){ return !!(data && data.role==='maintsup'); }
@@ -715,10 +732,10 @@
   // reported problems / guest complaints for this unit: check each one during the cleaning
   var chkLocal={}; try{ chkLocal=JSON.parse(localStorage.getItem('kaiaChk:'+token)||'{}'); }catch(e){}
   function pendingChecks(j){ return (j.toCheck||[]).filter(function(c){ return !chkLocal[j.id+'|'+c.id]; }); }
-  function checkBox(j){
+  function checkBox(j,inStep){
     var list=j.toCheck||[]; if(!list.length) return null;
     var left=pendingChecks(j).length;
-    var box=el('div',{class:'chkbox'+(left?'':' ok')},[el('div',{style:'font-weight:700;font-size:15px'},[left?'\u26A0\uFE0F Check these in the unit before you finish ('+left+')':'\u2713 All reported issues checked']),
+    var box=el('div',{class:'chkbox'+(left?'':' ok')},inStep?[el('div',{style:'font-weight:600;font-size:13.5px'},[left?left+' to check \u2014 reported before, so the next guest doesn\u2019t have the same problem':'\u2713 All checked'])]:[el('div',{style:'font-weight:700;font-size:15px'},[left?'\u26A0\uFE0F Check these in the unit before you finish ('+left+')':'\u2713 All reported issues checked']),
       left?el('div',{class:'note',style:'margin:2px 0 6px'},['Reported before. Look at each one and tell your manager if it is fixed now or still there, so it does not happen again to the next guest.']):null]);
     list.forEach(function(c){ var k=j.id+'|'+c.id, done=chkLocal[k];
       var it=el('div',{class:'chkitem'},[el('div',{style:'font-size:14.5px;line-height:1.4'},[c.text]),el('div',{class:'note'},[(c.by?'Reported by '+c.by+' \u00b7 ':'')+(c.at?nice(c.at,{month:'short',day:'numeric'}):'')+(c.last?' \u00b7 last update: '+c.last:'')])]);
@@ -768,50 +785,64 @@
   }
   function jobCard(j,o){
     o=o||{};
-    var isDone = j.done || doneLocal[j.id];
+    var isDone = j.done || doneLocal[j.id], t0=todayStr();
     var kind = j.kind==='extra' ? (j.type+(j.time?' \u00b7 '+fmtEta(j.time):'')) : j.kind==='clean' ? 'After check-out' : (j.kind==='sup' ? 'Welcome the guest' : 'Decorate before arrival');
     var TY=j.kind==='clean'?['\uD83E\uDDF9 Cleaning','t-clean']:j.kind==='sup'?['\uD83D\uDD11 Guest check-in'+(j.g&&j.g.eta?' \u00b7 '+fmtEta(j.g.eta):''),'t-sup']:j.kind==='design'?['\uD83C\uDF88 Room design'+(j.count>1?' \u00d7'+j.count:''),'t-des']:['\uD83D\uDEE0 '+(j.type||'Extra job')+(j.time?' \u00b7 '+fmtEta(j.time):''),'t-ext'];
-    var c=el('div',{class:'card job '+TY[1]+(isDone?' done':'')},[
+    var unit=String(j.property).split(' | ')[0];
+    // ---- done: one compact line ----
+    if(isDone) return el('div',{class:'card job done '+TY[1]},[el('div',{class:'top'},[el('div',{},[el('div',{class:'tychip'},[TY[0]]),el('b',{},[unit])]),el('span',{class:'badge ok',style:'margin:0'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent':'')])])]);
+    var c=el('div',{class:'card job '+TY[1]});
+    // ---- 1. header: what, where, pay ----
+    c.appendChild(el('div',{class:'top'},[el('div',{style:'display:flex;gap:10px;align-items:flex-start;min-width:0'},[o.n?el('span',{class:'ordn'},[String(o.n)]):null,el('div',{style:'min-width:0'},[
       el('div',{class:'tychip'},[TY[0]]),
-      (j.kind==='clean'&&j.linen)?el('div',{class:'note',style:'margin:-2px 0 6px'},[el('b',{style:'font-weight:600;color:var(--ink)'},['\uD83D\uDECF Prepare'+(j.linen.forPax?' for '+j.linen.forPax+' guests':'')+': ']),(j.linen.txt||(j.linen.qty+' '+(j.linen.size==='double'?'double':'queen')+' bedsheet set'+(j.linen.qty>1?'s':'')))]):null,
-      (j.kind==='clean'&&j.linen&&!(j.done||doneLocal[j.id]))?pickupButton(j):null,
-      el('div',{class:'top'},[el('div',{style:'display:flex;gap:10px;align-items:flex-start'},[o.n?el('span',{class:'ordn'},[String(o.n)]):null,el('div',{},[el('b',{},[String(j.property).split(' | ')[0]]),el('div',{class:'k'},[(j.kind==='extra'?'':kind)+(j.guest?(j.kind==='extra'?'':' \u00b7 ')+j.guest:'')]),(j.kind==='clean'&&!isDone&&o.n!==undefined&&!j.sameDay)?el('div',{class:'k',style:'color:var(--accent)'},[reasonFor(j)]):null])]),el('div',{class:'pay'},[peso(j.pay)])]),
-      j.sameDay&&!isDone?el('span',{class:'badge sd'},['\u26a1 Next guest arrives the same day \u2014 clean first']):null,
-      (j.kind==='clean'&&!isDone&&j.nextIn&&j.nextTime&&daysDiff(j.date,j.nextIn)<=1)?el('div',{class:'citime'},['\uD83D\uDD51 '+(daysDiff(j.date,j.nextIn)<=0?'Guest check-in today at ':'Next guest check-in tomorrow at ')+fmtEta(j.nextTime)+(j.nextEta?' \u00b7 arriving around '+fmtEta(j.nextEta):'')+(daysDiff(j.date,j.nextIn)<=0?' \u2014 finish before then':'')]):null,
-      isDone?el('span',{class:'badge ok'},['\u2713 Done'+(doneLocal[j.id]&&!j.done?' \u2014 sent to manager':'')]):null
-    ]);
-    var ob=outBox(j); if(ob && !isDone) c.appendChild(ob);
-    var cb=(!isDone)?checkBox(j):null; if(cb) c.appendChild(cb);
-    var db=detailsBox(j); if(db && !isDone) c.appendChild(db);
-    var ui=unitInfoBox(j.pid,false); if(ui && !isDone) c.appendChild(ui);
-    if(o.up||o.down) c.appendChild(el('div',{class:'mv'},[o.up?el('button',{type:'button',class:'ghost',onclick:o.up},['\u2191 Earlier']):null,o.down?el('button',{type:'button',class:'ghost',onclick:o.down},['\u2193 Later']):null]));
-    if((j.kind==='clean'||j.kind==='extra') && !isDone && j.date<=todayStr()){
-      var pkey='j:'+j.id, meta={pid:j.pid,bookingId:j.id,label:(j.kind==='clean'?'Cleaning':(j.type||'Extra job'))+' \u00b7 '+String(j.property).split(' | ')[0]};
-      var nb=phCount(pkey,'before'), na=phCount(pkey,'after');
-      var isClean=j.kind==='clean'||/clean/i.test(j.type||'');
+      el('div',{class:'jt'},[unit]),
+      el('div',{class:'k'},[(j.kind==='extra'?'':kind)+(j.guest?(j.kind==='extra'?'':' \u00b7 ')+j.guest:'')]),
+      (j.kind==='clean'&&o.n!==undefined&&!j.sameDay)?el('div',{class:'k',style:'color:var(--accent)'},[reasonFor(j)]):null])]),
+      j.pay?el('span',{class:'jpay mono'},[peso(j.pay)]):null]));
+    // ---- 2. time pressure ----
+    if(j.sameDay) c.appendChild(el('span',{class:'badge sd'},['\u26a1 Next guest arrives the same day \u2014 clean first']));
+    if(j.kind==='clean'&&j.nextIn&&j.nextTime&&daysDiff(j.date,j.nextIn)<=1) c.appendChild(el('div',{class:'citime'},['\uD83D\uDD51 '+(daysDiff(j.date,j.nextIn)<=0?'Guest check-in today at ':'Next guest check-in tomorrow at ')+fmtEta(j.nextTime)+(j.nextEta?' \u00b7 arriving around '+fmtEta(j.nextEta):'')+(daysDiff(j.date,j.nextIn)<=0?' \u2014 finish before then':'')]));
+    // ---- 3. bring: linens to prepare + pick-up ----
+    if(j.kind==='clean'&&j.linen){
+      c.appendChild(el('div',{class:'bring'},[el('div',{},[el('b',{},['\uD83D\uDECF Bring'+(j.linen.forPax?' (for '+j.linen.forPax+' guests)':'')+': ']),(j.linen.txt||(j.linen.qty+' '+(j.linen.size==='double'?'double':'queen')+' set'+(j.linen.qty>1?'s':'')))]),pickupButton(j)]));
+    }
+    var ob=outBox(j), hasDeposit=ob && /deposit/i.test(ob.textContent||'');
+    if(hasDeposit) c.appendChild(ob);
+    // ---- 4. steps at the unit (on the day) ----
+    var onDay=(j.kind==='clean'||j.kind==='extra') && j.date<=t0;
+    if(onDay){
+      var pkey='j:'+j.id, meta={pid:j.pid,bookingId:j.id,label:(j.kind==='clean'?'Cleaning':(j.type||'Extra job'))+' \u00b7 '+unit};
+      var nb=phCount(pkey,'before'), na=phCount(pkey,'after'), isClean=j.kind==='clean'||/clean/i.test(j.type||'');
+      var pc=pendingChecks(j), hasChecks=(j.toCheck||[]).length>0, cs0=checkSummary(j), n=0;
       var steps=el('div',{class:'steps'});
-      steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(nb?' ok':'')},[nb?'\u2713':'1']),el('div',{class:'st'},[el('b',{},['BEFORE photos \u2014 when you arrive']),el('span',{},['Take photos of every room before you touch anything (bed, bathroom, kitchen, sala, any mess or damage).']),photoButton(pkey,'before',meta,'Before photo')])]));
-      var cs0=checkSummary(j);
-      steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(cs0.used&&cs0.done===cs0.total?' ok':'')},['2']),el('div',{class:'st'},[el('b',{},[isClean?'Clean the unit':'Do the job']),isClean?el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ guideJob=j.id; guideOpen='check'; tab='guide'; render(); window.scrollTo(0,0); }},[cs0.used?('\u2611 Checklist '+cs0.done+'/'+cs0.total):'\u2611 Open checklist']):el('span',{},[j.note||'See the details above.'])])]));
-      steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(na?' ok':'')},[na?'\u2713':'3']),el('div',{class:'st'},[el('b',{},['AFTER photos \u2014 when finished']),el('span',{},['Same rooms, same angles, so we can compare. Show the made bed, clean bathroom and kitchen.']),photoButton(pkey,'after',meta,'After photo')])]));
+      function step(ok,title,sub,body){ n++; steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(ok?' ok':'')},[ok?'\u2713':String(n)]),el('div',{class:'st'},[el('b',{},[title]),sub?el('span',{},[sub]):null].concat(body||[]))])); }
+      step(nb>0,'BEFORE photos \u2014 when you arrive','Every room before you touch anything: bed, bathroom, kitchen, sala, any mess or damage.',[photoButton(pkey,'before',meta,'Before photo')]);
+      if(hasChecks) step(!pc.length,'Check the reported issues','Look at each one and tap Fixed or Still there.',[checkBox(j,true)]);
+      step(cs0.used&&cs0.done===cs0.total,isClean?'Clean the unit':'Do the job',null,[isClean?el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ guideJob=j.id; guideOpen='check'; tab='guide'; render(); window.scrollTo(0,0); }},[cs0.used?('\u2611 Checklist '+cs0.done+'/'+cs0.total):'\u2611 Open the cleaning checklist']):null]);
+      step(na>0,'AFTER photos \u2014 when finished','Same rooms, same angles. Show the made bed, clean bathroom and kitchen.',[photoButton(pkey,'after',meta,'After photo')]);
       c.appendChild(steps);
-      var btn=el('button',{type:'button',style:'width:100%;margin-top:10px'},['Mark as done']);
+      var btn=el('button',{type:'button',class:'donebtn'},['\u2713 Mark as done']);
       btn.addEventListener('click',function(){
         var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE photo'); if(!phCount(pkey,'after')) miss.push('AFTER photo');
         if(miss.length && !confirm('You have not sent '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0])+' yet.\n\nPlease take the photos first. Mark as done anyway?')) return;
-        var pc=pendingChecks(j); if(pc.length && !confirm(pc.length+' reported issue'+(pc.length>1?'s are':' is')+' not checked yet:\n\u2022 '+pc.slice(0,4).map(function(c){return String(c.text).slice(0,70);}).join('\n\u2022 ')+'\n\nPlease check '+(pc.length>1?'them':'it')+' and tap Fixed or Still there. Mark as done anyway?')) return;
+        var pc2=pendingChecks(j); if(pc2.length && !confirm(pc2.length+' reported issue'+(pc2.length>1?'s are':' is')+' not checked yet:\n\u2022 '+pc2.slice(0,4).map(function(c){return String(c.text).slice(0,70);}).join('\n\u2022 ')+'\n\nPlease check '+(pc2.length>1?'them':'it')+' and tap Fixed or Still there. Mark as done anyway?')) return;
         var cs=checkSummary(j);
         if(cs.used && cs.missed.length && !confirm(cs.missed.length+' checklist item'+(cs.missed.length>1?'s are':' is')+' not ticked:\n\u2022 '+cs.missed.slice(0,6).join('\n\u2022 ')+(cs.missed.length>6?'\n\u2026':'')+'\n\nMark as done anyway? Your manager will see what was not ticked.')) return;
         btn.disabled=true; btn.textContent='Sending\u2026';
         sendReport({kind:'done',bookingId:j.id,propertyId:j.pid||'',photo:null,photos:{before:phCount(pkey,'before'),after:phCount(pkey,'after')},checklist:cs.used?{done:cs.done,total:cs.total,missed:cs.missed.slice(0,20)}:null}).then(function(){
           doneLocal[j.id]=new Date().toISOString(); try{ localStorage.setItem('kaiaCleanerDone:'+token, JSON.stringify(doneLocal)); }catch(e){}
           toast('Thank you! Marked as done.'); render();
-        }).catch(function(){ btn.disabled=false; btn.textContent='Mark as done'; toast('Could not send \u2014 check your internet and try again.'); });
+        }).catch(function(){ btn.disabled=false; btn.textContent='\u2713 Mark as done'; toast('Could not send \u2014 check your internet and try again.'); });
       });
       c.appendChild(btn);
-    } else if((j.kind==='clean'||j.kind==='extra') && !isDone){
-      c.appendChild(el('div',{class:'phremind'},['\uD83D\uDCF7 Remember: take BEFORE photos when you arrive and AFTER photos when finished.']));
+    } else if((j.toCheck||[]).length){
+      c.appendChild(el('div',{class:'chkbox',style:'padding:9px 11px'},[el('div',{style:'font-weight:600;font-size:13.5px'},['\u26A0\uFE0F To check on this cleaning ('+j.toCheck.length+')']),el('div',{style:'font-size:13.5px;margin-top:4px;line-height:1.45'},j.toCheck.slice(0,4).map(function(x){ return el('div',{},['\u2022 '+String(x.text).slice(0,110)]); }))]));
     }
+    // ---- 5. details, folded: guests and unit info ----
+    var db=detailsBox(j), ui=unitInfoBox(j.pid,false), inner=[];
+    if(ob && !hasDeposit) inner.push(ob); if(db) inner.push(db); if(ui) inner.push(ui);
+    if(inner.length) c.appendChild(el('details',{class:'jdet'},[el('summary',{},['Guest & unit info (door, Wi-Fi, address)'])].concat(inner)));
+    if(o.up||o.down) c.appendChild(el('div',{class:'mv'},[o.up?el('button',{type:'button',class:'ghost',onclick:o.up},['\u2191 Earlier']):null,o.down?el('button',{type:'button',class:'ghost',onclick:o.down},['\u2193 Later']):null]));
     return c;
   }
 
