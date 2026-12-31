@@ -978,6 +978,7 @@ body.role-ops .fin{display:none!important}
     try{var r12=await storage.get('pricing');pricing=normalizePricing(r12?JSON.parse(r12.value):null);}catch(e){pricing=normalizePricing(null);}
     try{var r13=await storage.get('calSync');calSync=normalizeCalSync(r13?JSON.parse(r13.value):null);}catch(e){calSync=normalizeCalSync(null);}
     try{var r11=await storage.get('ownerAccounts');ownerAccounts=r11?JSON.parse(r11.value):{};}catch(e){ownerAccounts={};}
+    try{var rv=await storage.get('linkVault'); linkVault=rv?JSON.parse(rv.value):{byName:{},bySlot:{}};}catch(e){ linkVault={byName:{},bySlot:{}}; }
     try{var r14=await storage.get('staffPay');staffPay=r14?JSON.parse(r14.value):{rates:{},seeded:false}; window.__staffPayLoaded=!!r14;}catch(e){staffPay={rates:{},seeded:false}; window.__staffPayLoaded=false;}
     try{var r15=await storage.get('supervisionOverrides');supervisionOverrides=r15?JSON.parse(r15.value):{};}catch(e){supervisionOverrides={};}
     try{var r16=await storage.get('designs');designs=r16?JSON.parse(r16.value):{};}catch(e){designs={};}
@@ -992,16 +993,40 @@ body.role-ops .fin{display:none!important}
     try{var r18=await storage.get('issues');issues=r18?JSON.parse(r18.value):[];}catch(e){issues=[];}
     seedStaffPay(); seedStaffPay2(); linkFixedStaffToHaraya();
     loaded=true; render();
+    try{ vaultLinks(); setTimeout(function(){ healLinks().then(function(n){ if(n) render(); }); },1500); }catch(e){}
     setTimeout(function(){ pushPayroll(false); },6000);
     setTimeout(function(){ try{ syncBlockBookings(); if(calSync.lastSync) autoAddReservations(); }catch(e){} setTimeout(function(){ maybeMonthlyBackupEmail(); },8000); importCleanerReports(); publishCleanerPortals().catch(function(){}).then(function(){ return syncPush(); }); },3000);
     if(!window.__kaiaRepTimer) window.__kaiaRepTimer=setInterval(function(){ try{ if(document.visibilityState==='visible') importCleanerReports(); }catch(e){} },120000);
     if(fsReady) maybeAutoBackup();
     maybeAutoSyncCalendars();
   }
+  // ---- cleaner links are permanent: a copy is kept apart from staff pay, so a link is never lost ----
+  var linkVault={byName:{},bySlot:{}}, linkHealDone=false;
+  function vaultLinks(){ var ch=false; linkVault=linkVault||{}; linkVault.byName=linkVault.byName||{}; linkVault.bySlot=linkVault.bySlot||{};
+    Object.keys(staffPay.links||{}).forEach(function(n){ var l=staffPay.links[n]; if(!l||!l.token) return; if(!linkVault.byName[n]||linkVault.byName[n].token!==l.token){ linkVault.byName[n]={token:l.token,at:l.at||new Date().toISOString()}; ch=true; } var ix=cleaners.indexOf(n); if(ix>-1 && (!linkVault.bySlot[ix]||linkVault.bySlot[ix].token!==l.token)){ linkVault.bySlot[ix]={token:l.token,name:n}; ch=true; } });
+    if(ch && fsReady) storage.set('linkVault',JSON.stringify(linkVault)).catch(function(){}); }
+  function healLinks(){
+    if(!fsReady) return Promise.resolve(0);
+    staffPay.links=staffPay.links||{}; var fixed=0;
+    function need(i){ var n=cleaners[i]; return n && !isPlaceholder(i) && !isStopped(i) && !(staffPay.links[n]&&staffPay.links[n].token); }
+    function used(tk){ return Object.keys(staffPay.links).some(function(k){ return staffPay.links[k] && staffPay.links[k].token===tk; }); }
+    cleaners.forEach(function(n,i){ if(!need(i)) return; var v=(linkVault.byName||{})[n]||(linkVault.bySlot||{})[i]; if(v && v.token && !used(v.token)){ staffPay.links[n]={token:v.token,at:new Date().toISOString(),restored:true}; fixed++; } });
+    var still=cleaners.map(function(n,i){return i;}).filter(need);
+    var p0=Promise.resolve();
+    if(still.length && fsDb && fsUid && !linkHealDone){ linkHealDone=true;
+      p0=fsDb.collection('dashboards').doc(fsUid).collection('backups').orderBy('periodKey','desc').limit(60).get().then(function(qs){
+        var docs=[]; qs.forEach(function(d){ docs.push(d.data()); });
+        still.forEach(function(i){ var n=cleaners[i];
+          for(var k=0;k<docs.length;k++){ var bd=docs[k]||{}, bl=(bd.staffPay||{}).links||{}, bn=(bd.cleaners||[])[i]; var hit=bl[n]||(bn?bl[bn]:null); if(hit && hit.token && !used(hit.token)){ staffPay.links[n]={token:hit.token,at:new Date().toISOString(),restored:true}; fixed++; break; } } });
+      }).catch(function(){});
+    }
+    return p0.then(function(){ if(fixed){ save('staffPay',staffPay); try{ toast(fixed+' cleaner link'+(fixed>1?'s':'')+' brought back \u2014 same links as before'); }catch(e){} setTimeout(function(){ publishCleanerPortals(); },500); } return fixed; });
+  }
   function staffPayRichness(sp){ sp=sp||{}; return Object.keys(sp.links||{}).length+Object.keys(sp.paid||{}).length+Object.keys(sp.info||{}).length; }
   async function save(key,val){
     if(key==='staffPay' && fsReady && fsCache.staffPay){ try{ var prevSP=JSON.parse(fsCache.staffPay); if(staffPayRichness(prevSP)>=3 && staffPayRichness(val)===0){ console.error('Blocked saving an empty staff & pay record over the saved one'); try{ toast('Staff & pay not saved \u2014 refresh the page first'); }catch(e){} return; } }catch(e){} }
     try{await storage.set(key,JSON.stringify(val));}catch(e){console.error('save failed',key,e);}
+    if(key==='staffPay'||key==='cleaners'){ try{ vaultLinks(); }catch(e){} }
     if(PAYROLL_KEYS[key]){ schedulePayrollPush(); scheduleCleanerPush(); }
     else if(key==='stockroom'||key==='maintLog'||key==='issues'){ scheduleCleanerPush(); }
   }
@@ -5937,11 +5962,11 @@ body.role-ops .fin{display:none!important}
           if(other && !confirm('This link belongs to '+other+'. Move it to '+name+'?')) return;
           staffPay.links=staffPay.links||{}; if(other) delete staffPay.links[other]; staffPay.links[name]={token:tk,at:new Date().toISOString(),reused:true}; save('staffPay',staffPay);
           publishCleanerPortals(idx).then(function(){ try{ toast(name+' keeps the same link \u2713'); }catch(e){} render(); }).catch(function(e){ alert('Could not update the page: '+(e.message||e)); render(); }); }},['Use existing link']));
-        acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ if(!confirm('Make a NEW link for '+name+'? If '+name.split(' ')[0]+' already has a link, use \u201cUse existing link\u201d instead, so they keep the same page.')) return; staffPay.links=staffPay.links||{}; staffPay.links[name]={token:randToken(),at:new Date().toISOString()}; save('staffPay',staffPay); publishCleanerPortals(idx).then(function(){ render(); }).catch(function(e){ alert('Could not create the link: '+(e.message||e)+'\n\nCheck that your Firestore rules include the cleanerPortal section (see the setup note).'); }); }},['Create link']));
+        acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ var vv=(linkVault.byName||{})[name]||(linkVault.bySlot||{})[idx]; if(vv&&vv.token&&!Object.keys(staffPay.links||{}).some(function(k){return staffPay.links[k]&&staffPay.links[k].token===vv.token;})){ staffPay.links=staffPay.links||{}; staffPay.links[name]={token:vv.token,at:new Date().toISOString(),restored:true}; save('staffPay',staffPay); publishCleanerPortals(idx).then(function(){ try{ toast(name+' keeps the old link \u2713'); }catch(e){} render(); }); return; } if(!confirm('Make a NEW link for '+name+'? If '+name.split(' ')[0]+' already has a link, use \u201cUse existing link\u201d instead, so they keep the same page.')) return; staffPay.links=staffPay.links||{}; staffPay.links[name]={token:randToken(),at:new Date().toISOString()}; save('staffPay',staffPay); publishCleanerPortals(idx).then(function(){ render(); }).catch(function(e){ alert('Could not create the link: '+(e.message||e)+'\n\nCheck that your Firestore rules include the cleanerPortal section (see the setup note).'); }); }},['Create link']));
       } else {
         acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ publishCleanerPortals(idx).then(function(){ shareText('Hi '+name.split(' ')[0]+'! Here is your schedule and pay link: '+url); }); }},['Send link']));
         acts.appendChild(el('a',{class:'small',href:url,target:'_blank',rel:'noopener',style:'font-size:12.5px;align-self:center'},['Open \u2197']));
-        acts.appendChild(el('button',{type:'button',class:'small ghost',onclick:function(){ if(!confirm('Make a new link for '+name+'? The old link stops working.')) return; var old=l.token; staffPay.links[name]={token:randToken(),at:new Date().toISOString()}; save('staffPay',staffPay); fsDb.collection('cleanerPortal').doc(old).set({revoked:true,name:'',jobs:[],weeks:[],units:[]}).catch(function(){}); publishCleanerPortals(idx).then(render); }},['New link']));
+        acts.appendChild(el('span',{style:'font-size:12px;color:var(--muted);align-self:center',title:'This is the final link. It never changes.'},['\ud83d\udd12 Final link']));
       }
       row.appendChild(acts); box.appendChild(row);
     });
