@@ -5841,7 +5841,15 @@ body.role-ops .fin{display:none!important}
       row.appendChild(info);
       var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
       if(!url){
-        acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ staffPay.links=staffPay.links||{}; staffPay.links[name]={token:randToken(),at:new Date().toISOString()}; save('staffPay',staffPay); publishCleanerPortals(idx).then(function(){ render(); }).catch(function(e){ alert('Could not create the link: '+(e.message||e)+'\n\nCheck that your Firestore rules include the cleanerPortal section (see the setup note).'); }); }},['Create link']));
+        acts.appendChild(el('button',{type:'button',class:'small ghost',title:'Use the link this person already has, so they keep the same page',onclick:function(){
+          var v=prompt('Paste the link '+name.split(' ')[0]+' already uses (the one that starts with https://kaiastays.github.io/Airbnb/cleaner.html?t=\u2026). They will keep the same page, and it will show '+name+'\u2019s jobs and pay.','');
+          if(v===null) return; var m=String(v).match(/[?&]t=([A-Za-z0-9_-]{8,})/)||String(v).trim().match(/^([A-Za-z0-9_-]{8,})$/);
+          if(!m){ alert('That doesn\u2019t look like a cleaner link. It should contain ?t= followed by a code.'); return; }
+          var tk=m[1], other=Object.keys(staffPay.links||{}).find(function(k){ return staffPay.links[k] && staffPay.links[k].token===tk && k!==name; });
+          if(other && !confirm('This link belongs to '+other+'. Move it to '+name+'?')) return;
+          staffPay.links=staffPay.links||{}; if(other) delete staffPay.links[other]; staffPay.links[name]={token:tk,at:new Date().toISOString(),reused:true}; save('staffPay',staffPay);
+          publishCleanerPortals(idx).then(function(){ try{ toast(name+' keeps the same link \u2713'); }catch(e){} render(); }).catch(function(e){ alert('Could not update the page: '+(e.message||e)); render(); }); }},['Use existing link']));
+        acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ if(!confirm('Make a NEW link for '+name+'? If '+name.split(' ')[0]+' already has a link, use \u201cUse existing link\u201d instead, so they keep the same page.')) return; staffPay.links=staffPay.links||{}; staffPay.links[name]={token:randToken(),at:new Date().toISOString()}; save('staffPay',staffPay); publishCleanerPortals(idx).then(function(){ render(); }).catch(function(e){ alert('Could not create the link: '+(e.message||e)+'\n\nCheck that your Firestore rules include the cleanerPortal section (see the setup note).'); }); }},['Create link']));
       } else {
         acts.appendChild(el('button',{type:'button',class:'small',onclick:function(){ publishCleanerPortals(idx).then(function(){ shareText('Hi '+name.split(' ')[0]+'! Here is your schedule and pay link: '+url); }); }},['Send link']));
         acts.appendChild(el('a',{class:'small',href:url,target:'_blank',rel:'noopener',style:'font-size:12.5px;align-self:center'},['Open \u2197']));
