@@ -89,6 +89,7 @@
   .ui-a{display:inline-block;padding:7px 11px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;font-size:13px;background:#fff}
   .photo-prev{max-width:100%;border-radius:10px;margin-top:10px;display:block}
   label.f{display:block;font-size:13px;font-weight:500;margin:12px 0 6px}
+  .fbcard.new{border-left:4px solid var(--amber)}.fbitem{border-top:1px solid var(--line);padding:10px 0}.fbitem.seen{opacity:.75}
   .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
   .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
   .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
@@ -261,12 +262,14 @@
   function diffJobs(){
     var t=todayStr(), cur={};
     (data.jobs||[]).forEach(function(j){ if(j.date>=t) cur[j.id+'|'+j.kind]={d:j.date,l:jobLabel(j)}; });
+    (data.feedback||[]).forEach(function(f){ if(!f.ack) cur['p|f'+f.id+'|'+f.sentAt]={d:'p',l:'\uD83D\uDCAC Guest feedback \u2014 '+f.property+((f.tags||[]).length?': '+f.tags.join(', '):'')}; });
     (data.problems||[]).forEach(function(p){ if(p.status!=='fixed') cur['p|'+p.id]={d:'p',l:(p.priority==='urgent'?'\u26a1 Urgent \u2014 ':'')+String(p.property).split(' | ')[0]+': '+String(p.text||'').slice(0,60)}; });
     var prev=null; try{ prev=JSON.parse(localStorage.getItem('kaiaSeen:'+token)||'null'); }catch(e){}
     if(prev){
       var add=[];
       Object.keys(cur).forEach(function(k){ var c=cur[k], p=prev[k];
-        if(!p && k.indexOf('p|')===0) add.push({t:'prob',txt:'New problem to fix: '+c.l});
+        if(!p && k.indexOf('p|f')===0) add.push({t:'prob',txt:c.l});
+        else if(!p && k.indexOf('p|')===0) add.push({t:'prob',txt:'New problem to fix: '+c.l});
         else if(k.indexOf('p|')===0) return;
         else if(!p) add.push({t:'new',txt:'New job: '+c.l+' \u2014 '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})});
         else if(p.d!==c.d) add.push({t:'move',txt:'Date changed: '+c.l+' \u2014 now '+nice(c.d,{weekday:'short',month:'short',day:'numeric'})+' (was '+nice(p.d,{month:'short',day:'numeric'})+')'}); });
@@ -420,6 +423,30 @@
     return c;
   }
   var linenSent={}; try{ linenSent=JSON.parse(localStorage.getItem('kaiaLinen:'+token)||'{}'); }catch(e){}
+  // ---- guest feedback / complaints sent by the manager ----
+  var fbLocal={}; try{ fbLocal=JSON.parse(localStorage.getItem('kaiaFb:'+token)||'{}'); }catch(e){}
+  function feedbackCard(){
+    var list=(data.feedback||[]); if(!list.length) return null;
+    var fresh=list.filter(function(f){ return !f.ack && !fbLocal[f.id+'|'+f.sentAt]; });
+    var c=el('div',{class:'card fbcard'+(fresh.length?' new':'')});
+    c.appendChild(el('div',{style:'font-weight:600;font-size:16px'},['\uD83D\uDCAC Guest feedback'+(fresh.length?' ('+fresh.length+' new)':'')]));
+    c.appendChild(el('div',{class:'note',style:'margin-bottom:6px'},['What guests said about the units you cleaned. Please read and tap \u201cNoted\u201d.']));
+    list.slice(0,fresh.length?20:5).forEach(function(f){
+      var seen=f.ack||fbLocal[f.id+'|'+f.sentAt];
+      var it=el('div',{class:'fbitem'+(seen?' seen':'')},[
+        el('div',{style:'display:flex;justify-content:space-between;gap:8px'},[el('b',{},[f.property]),el('span',{class:'note'},[f.dates])]),
+        (f.stars||f.clean)?el('div',{style:'color:#C48A12;font-size:14px;margin-top:2px'},[(f.stars?'Overall '+'\u2605'.repeat(f.stars)+'\u2606'.repeat(5-f.stars):'')+(f.clean?'   Cleanliness '+'\u2605'.repeat(f.clean)+'\u2606'.repeat(5-f.clean):'')]):null,
+        (f.tags||[]).length?el('div',{style:'display:flex;flex-wrap:wrap;gap:5px;margin-top:6px'},f.tags.map(function(t){ return el('span',{class:'badge sd',style:'margin:0'},[t]); })):null,
+        f.comment?el('div',{style:'font-size:14.5px;margin-top:6px;white-space:pre-wrap'},['\u201c'+f.comment+'\u201d']):null,
+        f.action?el('div',{class:'mnote',style:'margin-top:6px'},['\uD83D\uDCDD From manager: '+f.action]):null]);
+      if(seen) it.appendChild(el('div',{class:'note',style:'margin-top:6px;color:var(--green)'},['\u2713 Noted'+((f.ack&&f.ack.note)?' \u2014 '+f.ack.note:'')]));
+      else { var nt=el('input',{placeholder:'Optional: what you will do (e.g. will check the drain every cleaning)'});
+        var bt=el('button',{type:'button',style:'width:100%;margin-top:8px'},['\u2713 Noted']);
+        bt.addEventListener('click',function(){ bt.disabled=true; bt.textContent='Sending\u2026'; sendReport({kind:'issue',propertyId:f.pid||'',text:'Guest feedback noted'+(nt.value.trim()?': '+nt.value.trim():''),feedbackAck:{bookingId:f.id,note:nt.value.trim().slice(0,300)}}).then(function(){ fbLocal[f.id+'|'+f.sentAt]=1; try{ localStorage.setItem('kaiaFb:'+token,JSON.stringify(fbLocal)); }catch(e){} toast('Thank you!'); render(); }).catch(function(){ bt.disabled=false; bt.textContent='Try again'; toast('Could not send \u2014 check your internet.'); }); });
+        it.appendChild(el('div',{style:'margin-top:8px'},[nt])); it.appendChild(bt); }
+      c.appendChild(it); });
+    return c;
+  }
   function linenCard(){
     var list=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];});
     if(!list.length) return null;
@@ -456,6 +483,7 @@
       hero.appendChild(el('div',{class:'hero-sub'},[nx?'Next job: '+nice(nx.date,{weekday:'long',month:'short',day:'numeric'})+' \u00b7 '+String(nx.property).split(' | ')[0]:'Nothing scheduled yet. Enjoy your rest!']));
     }
     app.appendChild(hero);
+    var fb0=feedbackCard(); if(fb0) app.appendChild(fb0);
     var lc0=linenCard(); if(lc0) app.appendChild(lc0);
     var myProb=(data.problems||[]).filter(function(p){ return probStatus(p)!=='fixed'; });
     if(myProb.length){ app.appendChild(el('div',{class:'sec-h',style:'margin-top:14px'},['\uD83D\uDD27 Problems to fix ('+myProb.length+')'])); myProb.forEach(function(p){ app.appendChild(probCard(p)); }); }
