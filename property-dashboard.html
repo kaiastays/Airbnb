@@ -4848,7 +4848,10 @@ body.role-ops .fin{display:none!important}
         if(n.out) lines.push('Check-out today: '+(n.out.guest||'guest'));
         lines.push(n.next?('Next arrival: '+niceDay(n.next.checkIn)+' \u00b7 '+(n.next.guest||'guest')):'No upcoming booking');
         var flags=[];
-        if(f.probs) flags.push(el('span',{class:'uf bad'},[f.probs+' problem'+(f.probs>1?'s':'')]));
+        var oi=unitOpenIssues(p.id), lin=oi.probs.filter(function(x){return x.sub==='linen';}).length, pr=oi.probs.length-lin;
+        if(pr) flags.push(el('span',{class:'uf bad'},[pr+' problem'+(pr>1?'s':'')]));
+        if(lin) flags.push(el('span',{class:'uf bad'},[lin+' linen report'+(lin>1?'s':'')]));
+        if(oi.sch.length) flags.push(el('span',{class:'uf warn'},[oi.sch.length+' maintenance scheduled']));
         if(f.overdue) flags.push(el('span',{class:'uf bad'},[f.overdue+' maintenance overdue']));
         if(f.low) flags.push(el('span',{class:'uf warn'},[f.low+' supplies low']));
         if(!f.infoOk) flags.push(el('span',{class:'uf'},['Unit info missing']));
@@ -4863,6 +4866,34 @@ body.role-ops .fin{display:none!important}
     q.addEventListener('input',function(){ unitQuery=q.value; draw(); });
     draw();
     panel.appendChild(grid);
+  }
+  function unitOpenIssues(pid){
+    var probs=(issues||[]).filter(function(x){return x.propertyId===pid && x.type==='issue' && x.status!=='resolved';});
+    var od=maintTasksFor(pid).filter(function(tk){return maintStatus(pid,tk).status==='Overdue';});
+    var sch=maintSched().filter(function(x){ return x.pid===pid && !x.done && x.date<=addDays(today(),7); });
+    var low=(supplies[pid]||[]).filter(function(x){return Number(x.qty)<=Number(x.min||0);});
+    return {probs:probs,od:od,sch:sch,low:low,count:probs.length+od.length+sch.length};
+  }
+  function unitIssuesCard(pid){
+    var o=unitOpenIssues(pid), c=el('div',{class:'hsec',style:o.count?'border-color:var(--rust)':''},[el('h3',{},[o.count?'\u26a0\uFE0F Open issues ('+o.count+')':'\u2705 No open issues'])]);
+    if(!o.count && !o.low.length){ c.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft)'},['Problems, linen reports and maintenance for this unit are all cleared.'])); return c; }
+    function row(icon,title,sub,btns,photoSrc){ var r=el('div',{class:'hrow',style:'align-items:flex-start;flex-wrap:wrap;gap:6px'},[el('span',{style:'flex:1;min-width:200px'},[el('b',{style:'font-weight:500'},[icon+' '+title]),sub?el('span',{class:'sub'},[sub]):null]),el('span',{style:'display:flex;gap:6px;flex-wrap:wrap'},btns)]); if(photoSrc){ var im=el('img',{alt:'Photo',style:'display:none;max-width:220px;max-height:160px;border-radius:8px;flex-basis:100%'}); loadReportPhoto(photoSrc,im); r.appendChild(im); } return r; }
+    o.probs.sort(function(a,b){ return (b.priority==='urgent')-(a.priority==='urgent') || String(b.at).localeCompare(String(a.at)); }).forEach(function(x){
+      var st=x.mstatus||(Number(x.assignee)>=0?'assigned':'new'), isLin=x.sub==='linen';
+      var sub=(x.by?'Reported by '+x.by+' \u00b7 ':'')+niceDay(String(x.at).slice(0,10))+(Number(x.assignee)>=0&&cleaners[x.assignee]?' \u00b7 \uD83D\uDD27 '+cleaners[x.assignee]+' ('+(MSTATUS[st]||st)+')':isLin?'':' \u00b7 not assigned')+(x.due?' \u00b7 fix by '+niceDay(x.due):'');
+      c.appendChild(row(isLin?'\uD83D\uDECF':(x.priority==='urgent'?'\u26a1':'\uD83D\uDD27'),String(x.text||'').slice(0,160),sub,[
+        el('button',{type:'button',class:'small',onclick:function(){ var note=prompt('Cleared \u2014 what was done? (optional)',''); if(note===null) return; pushUndoSnapshot(); x.status='resolved'; x.mstatus='fixed'; x.resolvedAt=new Date().toISOString(); x.resolvedBy='You'; if(note){ x.updates=x.updates||[]; x.updates.push({at:x.resolvedAt,by:'You',status:'fixed',note:String(note).slice(0,300)}); x.fixNote=String(note).slice(0,200); } saveIssue(x).then(function(){ try{ toast('Cleared \u2713'); }catch(e){} render(); }); }},['\u2714 Cleared']),
+        isLin?null:el('button',{type:'button',class:'small ghost',onclick:function(){ goTab('maintenance'); }},['Assign / details'])
+      ],x.hasPhoto?x:null)); });
+    o.sch.forEach(function(x){ var tk=MAINT_TASKS.find(function(t){return t.id===x.task;})||{name:x.task};
+      c.appendChild(row('\uD83D\uDCC5','Scheduled: '+String(tk.name||'').replace(/ \(.*\)$/,''),niceDay(x.date)+(x.staff!=null&&cleaners[x.staff]?' \u00b7 '+cleaners[x.staff]:'')+(x.note?' \u00b7 '+x.note:''),[
+        el('button',{type:'button',class:'small',onclick:function(){ pushUndoSnapshot(); markMaint(pid,x.task,today(),'You','',x.staff>=0?x.staff:undefined); save('maintLog',maintLog).then(render); }},['\u2714 Done'])])); });
+    o.od.forEach(function(tk){ var a=((maintLog.last||{})[pid]||{})[tk.id];
+      c.appendChild(row('\u23F0','Overdue: '+String(tk.name||'').replace(/ \(.*\)$/,''),a?'Last done '+niceDay(a):'Never recorded',[
+        el('button',{type:'button',class:'small',onclick:function(){ pushUndoSnapshot(); markMaint(pid,tk.id,today(),'You',''); save('maintLog',maintLog).then(render); }},['\u2714 Done today']),
+        el('button',{type:'button',class:'small ghost',onclick:function(){ maintUnit=pid; goTab('maintenance'); }},['Schedule'])])); });
+    if(o.low.length) c.appendChild(row('\uD83E\uDDF4','Low supplies: '+o.low.map(function(x){return x.name+' ('+x.qty+')';}).join(', '),'Restock on the next cleaning',[el('button',{type:'button',class:'small ghost',onclick:function(){ supplyView='units'; supplyProp=pid; goTab('supplies'); }},['Supplies'])]));
+    return c;
   }
   function renderUnitDetail(panel,pid){
     var p=props.find(function(x){return x.id===pid;}), n=unitNow(pid), f=unitFlags(pid), t=today();
@@ -4906,6 +4937,8 @@ body.role-ops .fin{display:none!important}
         el('div',{class:'k'},[el('span',{},['Expenses']),el('b',{},[peso0(r.totalExp)])]),
         el('div',{class:'k'},[el('span',{},[r.ownerCollected?(r.remitToManager>0?'Owner remits':'Pay owner'):'Net to owner']),el('b',{},[peso0(r.ownerCollected?(r.remitToManager>0?r.remitToManager:r.payToOwner):r.netOwner)])])])]));
     }
+    // open issues for this unit: problems, linen reports, overdue / scheduled maintenance, low supplies
+    panel.appendChild(unitIssuesCard(pid));
     // care
     var care=el('div',{class:'hsec'},[el('h3',{},['Care & upkeep'])]);
     var probs=(issues||[]).filter(function(x){return x.propertyId===pid && x.type!=='photo' && x.type!=='expense' && x.type!=='extrareq' && x.status!=='resolved';});
@@ -5727,7 +5760,11 @@ body.role-ops .fin{display:none!important}
           if(r.kind==='done' && r.bookingId && r.checklist && (r.checklist.missed||[]).length){ issues.push({id:uid(),type:'issue',propertyId:r.propertyId||'',text:'Checklist '+r.checklist.done+'/'+r.checklist.total+' \u2014 not ticked: '+r.checklist.missed.slice(0,12).join(', '),by:x.name,at:r.at||new Date().toISOString(),status:'open',token:x.token,reportId:d.id,hasPhoto:false}); }
           if(r.kind==='done' && r.bookingId){ cleaningDone[r.bookingId]=true; changed++; (function(){ var xj=(extraJobs||[]).find(function(y){return y.id===r.bookingId;}); if(xj && /grease/i.test(xj.type+' '+(xj.note||''))) markMaint(xj.propertyId,'grease',String(r.at||new Date().toISOString()).slice(0,10),x.name,'',null); })(); if(r.hasPhoto){ issues.push({id:uid(),type:'photo',propertyId:r.propertyId||'',text:'Cleaning photo',by:x.name,at:r.at||new Date().toISOString(),status:'resolved',token:x.token,reportId:d.id,hasPhoto:true,bookingId:r.bookingId}); } }
           else if(r.kind==='issue' && r.linenPickup && r.bookingId){ L().pickups[r.bookingId]={at:r.at||new Date().toISOString(),by:x.name}; changed++; }
-          else if(r.kind==='issue' && r.linenReturn && r.bookingId){ L().returns[r.bookingId]={at:r.at||new Date().toISOString(),by:x.name}; changed++; }
+          else if(r.kind==='issue' && r.linenReturn && r.bookingId){ L().returns[r.bookingId]={at:r.at||new Date().toISOString(),by:x.name}; changed++;
+            var li=(r.linenIssues||[]).filter(function(z){ return z && LINEN_ITEMS.some(function(q){return q[0]===z.item;}) && /^(stained|damaged|missing)$/.test(z.kind) && Number(z.qty)>0; }).slice(0,12);
+            if(li.length){ var lb=bookings.find(function(y){return y.id===r.bookingId;})||{}, dt=String(r.at||new Date().toISOString()).slice(0,10);
+              li.forEach(function(z){ L().log.push({at:r.at||new Date().toISOString(),date:dt,item:z.item,type:z.kind==='missing'?'discard':'repairOut',qty:Math.min(50,Math.round(Number(z.qty))),note:(z.kind==='missing'?'Missing':'Reported '+z.kind)+' \u00b7 '+propShort(lb.propertyId||'')+' \u00b7 by '+x.name}); });
+              issues.push({id:uid(),type:'issue',sub:'linen',propertyId:lb.propertyId||'',bookingId:r.bookingId,text:'Linens: '+li.map(function(z){ return z.qty+' '+(z.qty>1?(LINEN_PLURAL[z.item]||linenName(z.item)):(LINEN_ONE[z.item]||linenName(z.item)))+' '+z.kind; }).join(', ')+(r.linenNote?' \u2014 '+String(r.linenNote).slice(0,200):'')+(lb.guest?' (guest: '+lb.guest+')':''),linenIssues:li,by:x.name,at:r.at||new Date().toISOString(),status:'open',token:x.token,reportId:d.id,hasPhoto:!!r.hasPhoto}); } }
           else if(r.kind==='issue' && r.extraReq){ var xq=r.extraReq||{}; issues.push({id:uid(),type:'extrareq',status:'pending',propertyId:r.propertyId||'',text:String(xq.what||r.text||'').slice(0,200),by:x.name,at:r.at||new Date().toISOString(),token:x.token,reportId:d.id,req:{id:String(xq.id||''),type:String(xq.type||'Other'),date:String(xq.date||String(r.at||'').slice(0,10)),amount:Math.abs(Number(xq.amount)||0)}}); changed++; }
           else if(r.kind==='issue' && r.photoStage){ issues.push({id:uid(),type:'photo',stage:r.photoStage==='after'?'after':'before',propertyId:r.propertyId||'',text:String(r.text||'').slice(0,160),by:x.name,at:r.at||new Date().toISOString(),status:'resolved',token:x.token,reportId:d.id,hasPhoto:!!r.hasPhoto,bookingId:r.bookingId||'',maintTask:r.maintTask||''}); changed++; }
           else if(r.kind==='supply' && r.propertyId && Array.isArray(r.items)){ applySupplyMove({by:x.name, propertyId:r.propertyId, items:r.items, at:r.at, note:r.note||''}); changed++; }

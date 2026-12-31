@@ -91,6 +91,7 @@
   label.f{display:block;font-size:13px;font-weight:500;margin:12px 0 6px}
   .fbcard.new{border-left:4px solid var(--amber)}.fbitem{border-top:1px solid var(--line);padding:10px 0}.fbitem.seen{opacity:.75}
   .citime{font-size:14px;font-weight:600;color:#8A4B0F;background:#FDF0DC;border-radius:8px;padding:7px 10px;margin:6px 0}
+  .linform{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0 10px}.linline select{flex:1;min-width:0}
   .prob.urgent{border-left:4px solid var(--rust)}.prob.done{opacity:.75}
   .pst{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:var(--rust-l);color:var(--rust)}.pst.ps-working{background:var(--accent-l);color:var(--accent)}.pst.ps-parts{background:var(--amber-l);color:var(--amber)}.pst.ps-fixed{background:var(--accent-l);color:var(--green)}
   .mnote{font-size:13.5px;margin-top:8px;background:var(--amber-l);border-radius:8px;padding:8px 10px}
@@ -457,18 +458,43 @@
       .catch(function(){ b.disabled=false; b.textContent='\uD83E\uDDFA I picked up the clean linens for this job'; toast('Could not send \u2014 check your internet.'); }); });
     return b;
   }
+  var LIN_NAMES={set_queen:'Queen set',set_double:'Double set',xbed_double:'Extra bed set (double)',xbed_single:'Extra bed set (single)',towel:'Towel',mat:'Bath mat'};
   function linenCard(){
     var list=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];});
     if(!list.length) return null;
     var c=el('div',{class:'card',style:'margin-top:12px;border-color:#9DB5D6;background:#EEF3FA'});
     c.appendChild(el('div',{style:'font-weight:600;font-size:15px;margin-bottom:2px'},['\uD83D\uDECF Linens to return for laundry ('+list.length+')']));
-    c.appendChild(el('div',{class:'note',style:'margin-bottom:6px'},['Bedsheets, duvet covers, pillow cases, towels and bath mats. Tap when you have brought them all to the laundry. If something is torn or stained, report it in Report \u2192 Problem.']));
+    c.appendChild(el('div',{class:'note',style:'margin-bottom:6px'},['Bedsheets, duvet covers, pillow cases, towels and bath mats. Tap \u201cReturned\u201d when you have brought them all to the laundry, and say if anything is stained, damaged or missing.']));
     list.forEach(function(x){
       var b=el('button',{type:'button',class:'small',style:'flex:none'},['\u2713 Returned']);
       var row=el('div',{class:'row',style:'align-items:center'},[el('span',{style:'flex:1;min-width:0'},[el('b',{style:'font-weight:500'},[String(x.property).split(' | ')[0]]),el('span',{class:'note',style:'display:block'},[nice(x.date,{weekday:'short',month:'short',day:'numeric'})+' \u00b7 '+(x.txt||(x.qty+' '+(x.size==='double'?'double':'queen')+' set'+(x.qty>1?'s':'')))])]),b]);
-      b.addEventListener('click',function(){ b.disabled=true; b.textContent='\u2026';
-        sendReport({kind:'issue',linenReturn:true,bookingId:x.id,propertyId:'',text:'Bedsheets returned for laundry'}).then(function(){ linenSent[x.id]=todayStr(); try{ localStorage.setItem('kaiaLinen:'+token,JSON.stringify(linenSent)); }catch(e){} row.remove(); toast('Thank you! Recorded.'); })
-        .catch(function(){ b.disabled=false; b.textContent='\u2713 Returned'; toast('Could not send \u2014 check your internet.'); }); });
+      var form=null;
+      function send(issuesList,note,photo,btn){ btn.disabled=true; btn.textContent='Sending\u2026';
+        sendReport({kind:'issue',linenReturn:true,bookingId:x.id,propertyId:'',text:'Bedsheets returned for laundry'+(issuesList.length?' \u2014 '+issuesList.map(function(z){return z.qty+' '+LIN_NAMES[z.item]+' '+z.kind;}).join(', '):''),linenIssues:issuesList,linenNote:note||'',photo:photo||null}).then(function(){ linenSent[x.id]=todayStr(); try{ localStorage.setItem('kaiaLinen:'+token,JSON.stringify(linenSent)); }catch(e){} row.remove(); if(form) form.remove(); toast(issuesList.length?'Thank you! Your manager will check it.':'Thank you! Recorded.'); })
+        .catch(function(){ btn.disabled=false; btn.textContent='Try again'; toast('Could not send \u2014 check your internet.'); }); }
+      b.addEventListener('click',function(){
+        if(form){ form.remove(); form=null; return; }
+        form=el('div',{class:'linform'});
+        form.appendChild(el('div',{style:'font-weight:600;margin-bottom:6px'},['Was everything OK?']));
+        var ok=el('button',{type:'button',style:'width:100%'},['\u2713 All OK \u2014 nothing stained, damaged or missing']); ok.addEventListener('click',function(){ send([],'',null,ok); });
+        form.appendChild(ok);
+        form.appendChild(el('div',{class:'note',style:'margin:10px 0 4px'},['Or report a problem:']));
+        var lines=el('div',{}), photo=null;
+        function addLine(){ var it=el('select',{},Object.keys(LIN_NAMES).map(function(k){return el('option',{value:k},[LIN_NAMES[k]]);})), kd=el('select',{},[['stained','Stained'],['damaged','Torn / damaged'],['missing','Missing']].map(function(k){return el('option',{value:k[0]},[k[1]]);})), q=el('input',{type:'number',min:'1',value:'1',inputmode:'numeric',style:'width:64px'});
+          lines.appendChild(el('div',{class:'row linline',style:'gap:6px;margin-bottom:6px'},[q,it,kd])); }
+        addLine();
+        form.appendChild(lines);
+        var more=el('button',{type:'button',class:'ghost small'},['+ Another item']); more.addEventListener('click',addLine); form.appendChild(more);
+        var nt=el('input',{placeholder:'Details, e.g. 1 pillow case with makeup stain',style:'margin-top:8px'}); form.appendChild(nt);
+        var file=el('input',{type:'file',accept:'image/*',capture:'environment',style:'display:none'}), prev=el('img',{class:'photo-prev',style:'display:none',alt:''});
+        var ph=el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:8px'},['\uD83D\uDCF7 Add a photo']); ph.addEventListener('click',function(){ file.click(); });
+        file.addEventListener('change',function(){ var f=file.files[0]; if(!f) return; shrink(f,1100,0.6).then(function(d){ photo=d; prev.src=d; prev.style.display='block'; ph.textContent='Change photo'; }); });
+        form.appendChild(ph); form.appendChild(file); form.appendChild(prev);
+        var go=el('button',{type:'button',style:'width:100%;margin-top:10px;background:var(--rust)'},['Send: returned with problems']);
+        go.addEventListener('click',function(){ var list=[].slice.call(lines.querySelectorAll('.linline')).map(function(r){ var s3=r.querySelectorAll('select'), n=r.querySelector('input'); return {item:s3[0].value,kind:s3[1].value,qty:Math.max(1,Math.round(Number(n.value)||1))}; }); send(list,nt.value.trim().slice(0,300),photo,go); });
+        form.appendChild(go);
+        row.after(form);
+      });
       c.appendChild(row);
     });
     return c;
