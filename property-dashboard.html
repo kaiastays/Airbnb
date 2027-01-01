@@ -4150,7 +4150,7 @@ body.role-ops .fin{display:none!important}
       var adjTotal=myAdj.reduce(function(s5,a){return s5+adjSign(a)*Number(a.amount||0);},0);
       var myDes=desTasks.filter(function(t){return t.personIndex===idx;});
       var desPay=myDes.reduce(function(s3,t){return s3+t.pay;},0), desCount=myDes.reduce(function(s3,t){return s3+t.count;},0);
-      var myX=extraJobsBetween(weekStart,wEnd).filter(function(x){return Number(x.personIndex)===idx;}).map(function(x){ return {id:x.id,date:x.date,propertyId:x.propertyId,property:propShort(x.propertyId),type:x.type,guest:x.type,pay:Math.abs(Number(x.pay)||0),done:!!cleaningDone[x.id]}; });
+      var myX=extraJobsBetween(weekStart,wEnd).filter(function(x){return Number(x.personIndex)===idx;}).map(function(x){ return {id:x.id,date:x.date,propertyId:x.propertyId,property:propShort(x.propertyId),type:x.type,guest:x.type,note:x.note||'',time:x.time||'',bill:x.bill||'',billAmount:x.billAmount||'',pay:Math.abs(Number(x.pay)||0),done:!!cleaningDone[x.id]}; });
       var xPay=myX.reduce(function(s6,x){return s6+x.pay;},0);
       return {name:name,idx:idx,jobs:mine.length,cleanPay:cleanPay,supervisions:mySup.length,supPay:supPay,fixedPay:fixedPay,fixedProp:fx?fx.propertyId:'',designs:desCount,designPay:desPay,extras:myX.length,extraPay:xPay,extraJobs:myX,gross:cleanPay+supPay+fixedPay+desPay+xPay,adj:myAdj,adjTotal:adjTotal,pay:cleanPay+supPay+fixedPay+desPay+xPay+adjTotal,
         cleanJobs:mine, supJobs:mySup, desJobs:myDes};
@@ -6072,6 +6072,26 @@ body.role-ops .fin{display:none!important}
     if(!staffPay.adj[week].length) delete staffPay.adj[week];
     save('staffPay',staffPay);
   }
+  // extra job in the pay list: what it was, the note, done or not, and its photos
+  function extraJobPhotos(id){ return (issues||[]).filter(function(x){ return x.type==='photo' && x.bookingId===id; }); }
+  function extraPayRow(j){
+    var t=j.extra, ph=extraJobPhotos(t.id), nb=ph.filter(function(x){return x.stage==='before';}).length, na=ph.filter(function(x){return x.stage==='after';}).length;
+    var grease=/grease/i.test((t.type||'')+' '+(t.note||'')), needPh=grease && t.done && (!nb||!na);
+    var billTxt=t.bill==='owner'?'bill owner'+(Number(t.billAmount)?' '+peso0(t.billAmount):''):t.bill==='guest'?'guest pays'+(Number(t.billAmount)?' '+peso0(t.billAmount):''):'';
+    var status=t.done?'\u2713 done':(j.d<=today()?'not marked done':'');
+    var phTxt=(nb||na)?'\ud83d\udcf7 '+nb+' before \u00b7 '+na+' after':(grease?'':'');
+    var info=el('div',{style:'min-width:0'},[el('b',{},[niceDay(j.d)+' \u00b7 '+j.prop]),
+      el('span',{style:'display:block'},[(t.type||'Extra job')+(t.time?' \u00b7 '+t.time:'')+(status?' \u00b7 '+status:'')]),
+      t.note?el('span',{style:'display:block;color:var(--ink);font-size:12.5px;margin-top:2px'},['\ud83d\udcdd '+String(t.note).slice(0,200)]):null,
+      (billTxt||phTxt)?el('span',{style:'display:block;font-size:12px'},[[billTxt,phTxt].filter(Boolean).join(' \u00b7 ')]):null,
+      needPh?el('span',{style:'display:block;font-size:12px;color:var(--rust);font-weight:600'},['\u26a0 No '+(!nb&&!na?'before/after':(!nb?'before':'after'))+' photo \u2014 required for grease trap']):null]);
+    if(ph.length){ var strip=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px'}); var loaded=false;
+      var btn=el('button',{type:'button',class:'small ghost',style:'margin-top:4px'},['See photos ('+ph.length+')']);
+      btn.addEventListener('click',function(){ if(loaded){ strip.style.display=strip.style.display==='none'?'flex':'none'; return; } loaded=true; btn.textContent='Hide photos';
+        ph.slice(0,8).forEach(function(x){ var img=el('img',{style:'display:none;width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in',alt:x.stage||'',title:(x.stage==='after'?'After':'Before'),onclick:function(){ var w=window.open(); if(w) w.document.write('<img src="'+img.src+'" style="max-width:100%">'); }}); strip.appendChild(img); if(x.hasPhoto) loadReportPhoto(x,img); }); });
+      info.appendChild(btn); info.appendChild(strip); }
+    return el('div',{class:'job'},[info,el('div',{class:'mono'},[peso0(j.pay)])]);
+  }
   function payBreakdownBits(p){
     var b=[];
     if(p.jobs) b.push(p.jobs+' cleaning'+(p.jobs>1?'s':'')+' '+peso0(p.cleanPay));
@@ -6219,8 +6239,10 @@ body.role-ops .fin{display:none!important}
       var items=p.cleanJobs.map(function(t){return {d:t.date,k:'Cleaning'+(t.sameDay?' \u26a1 same-day':''),prop:t.property,g:t.guest,pay:t.pay,done:t.done,clean:true};})
         .concat(p.supJobs.map(function(t){return {d:t.date,k:'Guest supervision',prop:t.property,g:t.guest,pay:t.pay};}))
         .concat(p.desJobs.map(function(t){return {d:t.date,k:'Room design'+(t.count>1?' \u00d7'+t.count:''),prop:t.property,g:t.guest,pay:t.pay};}))
+        .concat((p.extraJobs||[]).map(function(t){return {d:t.date,k:t.type||'Extra job',prop:t.property,pay:t.pay,done:t.done,extra:t};}))
         .sort(function(a,b){return a.d.localeCompare(b.d);});
       items.forEach(function(j){
+        if(j.extra){ jobs.appendChild(extraPayRow(j)); return; }
         jobs.appendChild(el('div',{class:'job'},[
           el('div',{},[el('b',{},[niceDay(j.d)+' \u00b7 '+j.prop]),el('span',{},[j.k+(j.g?' \u00b7 '+j.g:'')+(j.clean?(j.done?' \u00b7 \u2713 done':(j.d<=today()?' \u00b7 not marked done':'')):'')])]),
           el('div',{class:'mono'},[peso0(j.pay)])

@@ -420,7 +420,7 @@
           wrap.appendChild(el('div',{style:'margin:0 0 8px 34px'},[el('div',{class:'note',style:'color:var(--ink);margin-bottom:2px'},['\uD83D\uDCF7 Photo BEFORE you open the trap, and AFTER it is clean and closed.']),el('div',{class:'phrow'},[photoButton(pkey,'before',meta,'Before'),photoButton(pkey,'after',meta,'After')])])); }
         box.addEventListener('change',function(){
           if(!box.checked){ box.checked=true; toast('Already recorded. Tell your manager if it was a mistake.'); return; }
-          if(needPh){ var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE'); if(!phCount(pkey,'after')) miss.push('AFTER'); if(miss.length && !confirm('Grease trap: please send '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0]+' photo')+' first.\n\nRecord as done anyway?')){ box.checked=false; return; } }
+          if(needPh){ var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE'); if(!phCount(pkey,'after')) miss.push('AFTER'); if(miss.length){ alert('Grease trap: photos are required.\n\nPlease send '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0]+' photo')+' first.'); box.checked=false; return; } }
           box.disabled=true; lbl.classList.add('on'); sub.textContent='Sending\u2026';
           sendReport({kind:'issue',propertyId:m.pid,text:'Done: '+m.name,maint:{task:m.task,sched:m.sched||''},photo:null}).then(function(){
             maintSent[m.pid+'|'+m.task]=t; try{ localStorage.setItem('kaiaMaint:'+token,JSON.stringify(maintSent)); }catch(e){}
@@ -816,14 +816,16 @@
       var pc=pendingChecks(j), hasChecks=(j.toCheck||[]).length>0, cs0=checkSummary(j), n=0;
       var steps=el('div',{class:'steps'});
       function step(ok,title,sub,body){ n++; steps.appendChild(el('div',{class:'stp'},[el('span',{class:'sn'+(ok?' ok':'')},[ok?'\u2713':String(n)]),el('div',{class:'st'},[el('b',{},[title]),sub?el('span',{},[sub]):null].concat(body||[]))])); }
-      step(nb>0,'BEFORE photos','When you arrive. All rooms.',[photoButton(pkey,'before',meta,'Before photo')]);
+      var greaseJob=/grease/i.test((j.type||'')+' '+(j.note||''));
+      step(nb>0,'BEFORE photos',greaseJob?'Required. Before you open the trap.':'When you arrive. All rooms.',[photoButton(pkey,'before',meta,'Before photo')]);
       if(hasChecks) step(!pc.length,'Check problems','Is it fixed?',[checkBox(j,true)]);
       step(cs0.used&&cs0.done===cs0.total,isClean?'Clean':'Do the job',null,[isClean?el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:6px',onclick:function(){ guideJob=j.id; guideOpen='check'; tab='guide'; render(); window.scrollTo(0,0); }},[cs0.used?('\u2611 Checklist '+cs0.done+'/'+cs0.total):'\u2611 Checklist']):null]);
-      step(na>0,'AFTER photos','When finished. Same rooms.',[photoButton(pkey,'after',meta,'After photo')]);
+      step(na>0,'AFTER photos',greaseJob?'Required. Clean and closed.':'When finished. Same rooms.',[photoButton(pkey,'after',meta,'After photo')]);
       c.appendChild(steps);
       var btn=el('button',{type:'button',class:'donebtn'},['\u2713 Done']);
       btn.addEventListener('click',function(){
         var miss=[]; if(!phCount(pkey,'before')) miss.push('BEFORE photo'); if(!phCount(pkey,'after')) miss.push('AFTER photo');
+        if(miss.length && /grease/i.test((j.type||'')+' '+(j.note||''))){ alert('Grease trap: photos are required.\n\nPlease send '+miss.join(' and ')+' first.'); return; }
         if(miss.length && !confirm('You have not sent '+(miss.length>1?'BEFORE and AFTER photos':'an '+miss[0])+' yet.\n\nPlease take the photos first. Mark as done anyway?')) return;
         var pc2=pendingChecks(j); if(pc2.length && !confirm(pc2.length+' reported issue'+(pc2.length>1?'s are':' is')+' not checked yet:\n\u2022 '+pc2.slice(0,4).map(function(c){return String(c.text).slice(0,70);}).join('\n\u2022 ')+'\n\nPlease check '+(pc2.length>1?'them':'it')+' and tap Fixed or Still there. Mark as done anyway?')) return;
         var cs=checkSummary(j);
@@ -1191,7 +1193,7 @@
     uS.addEventListener('change',drawPh); tS.addEventListener('change',drawPh); drawPh(); c.appendChild(phWrap);
     var send=el('button',{type:'button',style:'width:100%;margin-top:14px'},['Send to manager']);
     send.addEventListener('click',function(){
-      if(/grease/i.test(tS.value) && (!phCount('j:'+xreqId,'before')||!phCount('j:'+xreqId,'after')) && !confirm('Grease trap: please send BEFORE and AFTER photos.\n\nSend anyway?')) return;
+      if(/grease/i.test(tS.value+' '+wI.value) && (!phCount('j:'+xreqId,'before')||!phCount('j:'+xreqId,'after'))){ alert('Grease trap: BEFORE and AFTER photos are required.\n\nPlease send them first.'); return; }
       send.disabled=true; send.textContent='Sending\u2026';
       sendReport({kind:'issue',propertyId:uS.value,text:tS.value+(wI.value.trim()?': '+wI.value.trim():''),extraReq:{id:xreqId,type:tS.value,date:dI.value||todayStr(),what:(tS.value+(wI.value.trim()?' \u2014 '+wI.value.trim():'')).slice(0,200),amount:Number(aI.value)||0},photo:null}).then(function(){
         c.innerHTML=''; c.appendChild(el('div',{class:'ok-line'},['\u2713 Sent. Your manager will approve it and it will show in My pay.'])); xreqId='';
