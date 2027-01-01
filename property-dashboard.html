@@ -773,6 +773,8 @@ body.role-ops .fin{display:none!important}
     fsDocRef=db.collection('dashboards').doc(uid);
     fsDocRef.onSnapshot(function(snap){
       fsCache=snap.exists?(snap.data()||{}):{};
+      // a change from another phone or tab: old Undo steps could erase it, so clear them
+      try{ if(loaded && snap.metadata && !snap.metadata.hasPendingWrites && !snap.metadata.fromCache){ undoStack=[]; undoAt=[]; redoStack=[]; } }catch(e){}
       fsReady=true;
       load();
     },function(err){
@@ -893,8 +895,9 @@ body.role-ops .fin{display:none!important}
       .then(function(r){return r.text();}).then(function(t){ var d=JSON.parse(t); if(!d.ok) throw new Error(d.error||'not ok'); calSync.monthlyBackup={month:mk,at:new Date().toISOString(),ok:true,to:d.to||''}; saveCalSync(); return true; })
       .catch(function(e){ calSync.monthlyBackup=Object.assign({},calSync.monthlyBackup,{lastError:String(e&&e.message||e),errorAt:new Date().toISOString()}); return false; });
   }
+  var undoAt=[];
   function pushUndoSnapshot(){
-    undoStack.push(snapshotState());
+    undoStack.push(snapshotState()); undoAt.push(Date.now()); if(undoAt.length>undoStack.length) undoAt=undoAt.slice(-undoStack.length);
     if(undoStack.length>UNDO_LIMIT) undoStack.shift();
     redoStack=[];
   }
@@ -917,6 +920,9 @@ body.role-ops .fin{display:none!important}
   }
   function doUndo(){
     if(undoStack.length===0) return;
+    var age=Date.now()-(undoAt[undoAt.length-1]||0);
+    if(age>10*60*1000){ undoStack=[]; undoAt=[]; redoStack=[]; try{ toast('Undo is only for the last 10 minutes'); }catch(e){} render(); return; }
+    undoAt.pop();
     var current=snapshotState();
     var prev=undoStack.pop();
     redoStack.push(current);
@@ -1008,6 +1014,7 @@ body.role-ops .fin{display:none!important}
     else if(fsReady && !staffVault && window.__staffPayLoaded){ saveStaffVault(staffPay,true); }
     seedStaffPay(); seedStaffPay2(); linkFixedStaffToHaraya();
     loaded=true; render();
+    try{ if(fsReady && !window.__slotMoveDone){ window.__slotMoveDone=true; setTimeout(function(){ moveHiddenSlotWork(); },3000); } }catch(e){}
     try{ vaultLinks(); setTimeout(function(){ healLinks().then(function(n){ if(n) render(); }); },1500); }catch(e){}
     setTimeout(function(){ pushPayroll(false); },6000);
     setTimeout(function(){ try{ syncBlockBookings(); if(calSync.lastSync) autoAddReservations(); }catch(e){} setTimeout(function(){ maybeMonthlyBackupEmail(); },8000); importCleanerReports(); publishCleanerPortals().catch(function(){}).then(function(){ return syncPush(); }); },3000);
@@ -1077,6 +1084,20 @@ body.role-ops .fin{display:none!important}
       if(n){ cleaners=next; save('cleaners',cleaners); try{ toast('Staff names brought back from backup ('+n+')'); }catch(e){} render(); }
     }).catch(function(){});
   }
+  function slotHasWork(i){ var nm=cleaners[i], hit=0, since=addDays(today(),-70);
+    props.forEach(function(p){ if(p.cleanerIndex===i||p.supervisorIndex===i) hit++; if(Array.isArray(p.cleanerSchedule) && p.cleanerSchedule.some(function(v){return Number(v)===i;})) hit++; });
+    Object.keys(cleaningOverrides||{}).forEach(function(k){ if(Number(cleaningOverrides[k])===i) hit++; });
+    Object.keys(supervisionOverrides||{}).forEach(function(k){ var o=supervisionOverrides[k]; if(o && Number(o.personIndex)===i) hit++; });
+    (extraJobs||[]).forEach(function(x){ if(Number(x.personIndex)===i && String(x.date||'')>=since) hit++; });
+    Object.keys(designs||{}).forEach(function(k){ var d=designs[k]; if(d && Number(d.personIndex)===i) hit++; });
+    (issues||[]).forEach(function(x){ if(Number(x.assignee)===i && x.status!=='resolved') hit++; });
+    Object.keys(staffPay.paid||{}).forEach(function(w){ if((staffPay.paid[w]||{})[nm]) hit++; });
+    return hit; }
+  // Your instruction: Cleaner D = Carl Prox; Cleaner E and F = Jhan. Work left under those hidden names moves to the real person.
+  var SLOT_OWNER={'Cleaner D':'Carl Prox','Cleaner E':'Jhan','Cleaner F':'Jhan'};
+  function moveHiddenSlotWork(){ var moved=[], chain=Promise.resolve();
+    cleaners.forEach(function(n,i){ var to=SLOT_OWNER[String(n).trim()]; if(!to) return; var t=cleaners.indexOf(to); if(t<0||t===i) return; if(!slotHasWork(i)) return; moved.push(n+' \u2192 '+to); chain=chain.then(function(){ return mergeStaff(i,t); }); });
+    return chain.then(function(){ if(moved.length){ try{ toast('Jobs moved: '+moved.join(', ')); }catch(e){} render(); } return moved.length; }); }
   function staffPayRichness(sp){ sp=sp||{}; return Object.keys(sp.links||{}).length+Object.keys(sp.paid||{}).length+Object.keys(sp.info||{}).length; }
   async function save(key,val){
     if(key==='cleaners' && fsReady && Array.isArray(val)){ var allowN=!!window.__nmAllowDrop; try{
@@ -6230,6 +6251,11 @@ body.role-ops .fin{display:none!important}
     panel.appendChild(box);
   }
   function renderPayView(panel){
+    (function(){ var pr0=computePayroll(payrollWeekStart); pr0.forEach(function(p,i){ if(!isPlaceholder(i) || !(p.gross>0)) return;
+      var sel=el('select',{style:'width:auto'},cleaners.map(function(n,j){ return (j===i||isPlaceholder(j)||isStopped(j))?null:el('option',{value:String(j)},[n]); }).filter(Boolean));
+      var guess=cleaners.indexOf(SLOT_OWNER[cleaners[i]]||''); if(guess>=0) sel.value=String(guess);
+      panel.appendChild(el('div',{class:'hsec',style:'border-color:var(--rust);background:#fff6f2'},[el('b',{},['\u26a0 '+peso0(p.gross)+' of jobs this week are under \u201c'+cleaners[i]+'\u201d (not a real person)']),
+        el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px'},['Move all of them to',sel,el('button',{type:'button',class:'small',onclick:function(){ mergeStaff(i,Number(sel.value)).then(function(){ try{ toast('Moved to '+cleaners[Number(sel.value)]); }catch(e){} render(); }); }},['Move'])])])); }); })();
     renderPayCheck(panel);
     var week=payrollWeekStart, end=addDays(week,6), payday=addDays(week,7);
     var cur=saturdayOnOrBefore(today());
