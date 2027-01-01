@@ -1095,9 +1095,34 @@ body.role-ops .fin{display:none!important}
     return hit; }
   // Your instruction: Cleaner D = Carl Prox; Cleaner E and F = Jhan. Work left under those hidden names moves to the real person.
   var SLOT_OWNER={'Cleaner D':'Carl Prox','Cleaner E':'Jhan','Cleaner F':'Jhan'};
-  function moveHiddenSlotWork(){ var moved=[], chain=Promise.resolve();
-    cleaners.forEach(function(n,i){ var to=SLOT_OWNER[String(n).trim()]; if(!to) return; var t=cleaners.indexOf(to); if(t<0||t===i) return; if(!slotHasWork(i)) return; moved.push(n+' \u2192 '+to); chain=chain.then(function(){ return mergeStaff(i,t); }); });
-    return chain.then(function(){ if(moved.length){ try{ toast('Jobs moved: '+moved.join(', ')); }catch(e){} render(); } return moved.length; }); }
+  var STAFF_START={'Jhan':'2026-12-23'};   // what you told me; the Start date in staff info wins if set
+  function staffStart(idx){ var n=cleaners[idx], i=(staffPay.info||{})[n]||{}; return i.start||STAFF_START[n]||''; }
+  function allCleanTasks(){ return computeCleaningTasks('2024-01-01',daysBetween('2024-01-01',addDays(today(),400))); }
+  function allSupTasks(){ return computeSupervisionTasks('2024-01-01',daysBetween('2024-01-01',addDays(today(),400))); }
+  var bookingDate=function(id){ var b=bookings.find(function(x){return x.id===id;}); return b?b.checkOut:''; };
+  // Hand over a hidden slot's work to the real person, but only from their start date. Older jobs stay where they were.
+  function handoverFrom(i,t,start){ var n=0;
+    allCleanTasks().forEach(function(x){ if(x.cleanerIndex!==i) return; if(start && x.date<start){ if(cleaningOverrides[x.id]===undefined){ cleaningOverrides[x.id]=i; } } else { cleaningOverrides[x.id]=t; n++; } });
+    allSupTasks().forEach(function(x){ if(x.personIndex!==i) return; var o=supervisionOverrides[x.id]=supervisionOverrides[x.id]||{}; if(start && x.date<start){ if(o.personIndex===undefined) o.personIndex=i; } else { o.personIndex=t; n++; } });
+    props.forEach(function(p){ if(p.cleanerIndex===i) p.cleanerIndex=t; if(p.supervisorIndex===i) p.supervisorIndex=t; if(Array.isArray(p.cleanerSchedule)) p.cleanerSchedule=p.cleanerSchedule.map(function(v){ return Number(v)===i?t:v; }); });
+    (extraJobs||[]).forEach(function(x){ if(Number(x.personIndex)===i && (!start || String(x.date||'')>=start)){ x.personIndex=t; n++; } });
+    Object.keys(designs||{}).forEach(function(k){ var d=designs[k]; if(d && Number(d.personIndex)===i && (!start || bookingDate(k)>=start)){ d.personIndex=t; n++; } });
+    (issues||[]).forEach(function(x){ if(Number(x.assignee)===i && x.status!=='resolved'){ x.assignee=t; n++; } });
+    return n; }
+  // Jobs dated before someone started can't be theirs: send them back to the hidden slot they came from.
+  function fixBeforeStart(t){ var start=staffStart(t); if(!start) return 0; var nm=cleaners[t];
+    var back=-1; ['Cleaner F','Cleaner E','Cleaner D'].forEach(function(ph){ var j=cleaners.indexOf(ph); if(back<0 && j>=0 && SLOT_OWNER[ph]===nm) back=j; }); if(back<0) return 0; var n=0;
+    allCleanTasks().forEach(function(x){ if(x.cleanerIndex===t && x.date<start){ cleaningOverrides[x.id]=back; n++; } });
+    allSupTasks().forEach(function(x){ if(x.personIndex===t && x.date<start){ var o=supervisionOverrides[x.id]=supervisionOverrides[x.id]||{}; o.personIndex=back; n++; } });
+    (extraJobs||[]).forEach(function(x){ if(Number(x.personIndex)===t && x.date && String(x.date)<start){ x.personIndex=back; n++; } });
+    Object.keys(designs||{}).forEach(function(k){ var d=designs[k], bd=bookingDate(k); if(d && Number(d.personIndex)===t && bd && bd<start){ d.personIndex=back; n++; } });
+    return n; }
+  function moveHiddenSlotWork(){ var msgs=[], changed=0;
+    cleaners.forEach(function(n,t){ if(STAFF_START[n]){ var inf=(staffPay.info=staffPay.info||{})[n]=(staffPay.info[n]||{}); if(!inf.start){ inf.start=STAFF_START[n]; changed++; } } });
+    cleaners.forEach(function(n,i){ var to=SLOT_OWNER[String(n).trim()]; if(!to) return; var t=cleaners.indexOf(to); if(t<0||t===i) return; if(!slotHasWork(i)) return; var k=handoverFrom(i,t,staffStart(t)); if(k){ msgs.push(k+' job'+(k>1?'s':'')+' \u2192 '+to+(staffStart(t)?' (from '+niceDay(staffStart(t))+')':'')); changed+=k; } });
+    cleaners.forEach(function(n,t){ var k=fixBeforeStart(t); if(k){ msgs.push(k+' job'+(k>1?'s':'')+' before '+niceDay(staffStart(t))+' taken off '+n); changed+=k; } });
+    if(!changed) return Promise.resolve(0);
+    return Promise.all([save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('properties',props),save('extraJobs',extraJobs),save('designs',designs),save('issues',issues),save('staffPay',staffPay)]).then(function(){ publishCleanerPortals(); if(msgs.length){ try{ toast(msgs.join(' \u00b7 ')); }catch(e){} } render(); return changed; }); }
   function staffPayRichness(sp){ sp=sp||{}; return Object.keys(sp.links||{}).length+Object.keys(sp.paid||{}).length+Object.keys(sp.info||{}).length; }
   async function save(key,val){
     if(key==='cleaners' && fsReady && Array.isArray(val)){ var allowN=!!window.__nmAllowDrop; try{
@@ -6253,9 +6278,9 @@ body.role-ops .fin{display:none!important}
   function renderPayView(panel){
     (function(){ var pr0=computePayroll(payrollWeekStart); pr0.forEach(function(p,i){ if(!isPlaceholder(i) || !(p.gross>0)) return;
       var sel=el('select',{style:'width:auto'},cleaners.map(function(n,j){ return (j===i||isPlaceholder(j)||isStopped(j))?null:el('option',{value:String(j)},[n]); }).filter(Boolean));
-      var guess=cleaners.indexOf(SLOT_OWNER[cleaners[i]]||''); if(guess>=0) sel.value=String(guess);
+      var guess=cleaners.indexOf(SLOT_OWNER[cleaners[i]]||''); if(guess>=0 && staffStart(guess) && addDays(payrollWeekStart,6)<staffStart(guess)) return; if(guess>=0) sel.value=String(guess);
       panel.appendChild(el('div',{class:'hsec',style:'border-color:var(--rust);background:#fff6f2'},[el('b',{},['\u26a0 '+peso0(p.gross)+' of jobs this week are under \u201c'+cleaners[i]+'\u201d (not a real person)']),
-        el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px'},['Move all of them to',sel,el('button',{type:'button',class:'small',onclick:function(){ mergeStaff(i,Number(sel.value)).then(function(){ try{ toast('Moved to '+cleaners[Number(sel.value)]); }catch(e){} render(); }); }},['Move'])])])); }); })();
+        el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px'},['Move all of them to',sel,el('button',{type:'button',class:'small',onclick:function(){ var t=Number(sel.value), st=staffStart(t); handoverFrom(i,t,st); Promise.all([save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('properties',props),save('extraJobs',extraJobs),save('designs',designs),save('issues',issues)]).then(function(){ publishCleanerPortals(); try{ toast('Moved to '+cleaners[t]+(st?' (jobs from '+niceDay(st)+')':'')); }catch(e){} render(); }); }},['Move'])])])); }); })();
     renderPayCheck(panel);
     var week=payrollWeekStart, end=addDays(week,6), payday=addDays(week,7);
     var cur=saturdayOnOrBefore(today());
