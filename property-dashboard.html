@@ -1120,7 +1120,8 @@ body.role-ops .fin{display:none!important}
   function moveHiddenSlotWork(){ var msgs=[], changed=0;
     cleaners.forEach(function(n,t){ if(STAFF_START[n]){ var inf=(staffPay.info=staffPay.info||{})[n]=(staffPay.info[n]||{}); if(!inf.start){ inf.start=STAFF_START[n]; changed++; } } });
     cleaners.forEach(function(n,i){ var to=SLOT_OWNER[String(n).trim()]; if(!to) return; var t=cleaners.indexOf(to); if(t<0||t===i) return; if(!slotHasWork(i)) return; var k=handoverFrom(i,t,staffStart(t)); if(k){ msgs.push(k+' job'+(k>1?'s':'')+' \u2192 '+to+(staffStart(t)?' (from '+niceDay(staffStart(t))+')':'')); changed+=k; } });
-    cleaners.forEach(function(n,t){ var k=fixBeforeStart(t); if(k){ msgs.push(k+' job'+(k>1?'s':'')+' before '+niceDay(staffStart(t))+' taken off '+n); changed+=k; } });
+    staffPay.fixesDone=staffPay.fixesDone||{};
+    cleaners.forEach(function(n,t){ if(!staffStart(t) || staffPay.fixesDone['start:'+n]) return; staffPay.fixesDone['start:'+n]=new Date().toISOString(); changed++; var k=fixBeforeStart(t); if(k){ msgs.push(k+' job'+(k>1?'s':'')+' before '+niceDay(staffStart(t))+' taken off '+n); changed+=k; } });
     if(!changed) return Promise.resolve(0);
     return Promise.all([save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('properties',props),save('extraJobs',extraJobs),save('designs',designs),save('issues',issues),save('staffPay',staffPay)]).then(function(){ publishCleanerPortals(); if(msgs.length){ try{ toast(msgs.join(' \u00b7 ')); }catch(e){} } render(); return changed; }); }
   function staffPayRichness(sp){ sp=sp||{}; return Object.keys(sp.links||{}).length+Object.keys(sp.paid||{}).length+Object.keys(sp.info||{}).length; }
