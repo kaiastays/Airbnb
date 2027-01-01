@@ -5340,7 +5340,7 @@ body.role-ops .fin{display:none!important}
   function renderExtraJobs(panel){
     var t=today();
     var list=(extraJobs||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date)||String(a.time||'').localeCompare(String(b.time||''));});
-    var up=list.filter(function(x){return x.date>=addDays(t,-1);}), past=list.filter(function(x){return x.date<addDays(t,-1);}).reverse();
+    var up=list.filter(function(x){return x.date>t;}), past=list.filter(function(x){return x.date<=t;}).reverse();
     var head=el('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px'},[
       el('div',{class:'section-title',style:'margin:0'},['Extra jobs'+(up.length?' ('+up.length+')':'')]),
       el('button',{type:'button',class:'small',onclick:function(){ extraAdding=!extraAdding; extraEditId=null; render(); }},[extraAdding?'Cancel':'+ Add extra job'])]);
@@ -5354,6 +5354,7 @@ body.role-ops .fin{display:none!important}
       var bill=x.bill==='owner'?'Bill owner '+peso0(extraOwnerAmount(x)):x.bill==='guest'?'Guest pays '+peso0(extraGuestAmount(x)):'Not billed';
       return el('div',{class:'hrow',style:'flex-wrap:wrap'},[
         el('span',{style:'flex:1;min-width:200px'},[el('b',{style:'font-weight:500'},[niceDay(x.date)+(x.time?' '+fmtEta(x.time):'')+' \u00b7 '+x.type+' \u00b7 '+propShort(x.propertyId)]),done?el('span',{class:'hchip',style:'margin-left:6px'},['done']):null,
+          (function(){ var pr=paidRecord(saturdayOnOrBefore(x.date),who); return pr?el('span',{class:'hchip',style:'margin-left:6px;background:#e6f2ea;color:var(--green)'},['\u2713 paid']):null; })(),
           el('span',{class:'sub'},[who+' \u00b7 pay '+peso0(x.pay)+' \u00b7 '+bill+(gb?' \u00b7 for '+(gb.guest||'guest'):'')+(x.note?' \u00b7 '+x.note.slice(0,80):'')])]),
         el('span',{style:'display:flex;gap:6px'},[
           el('button',{type:'button',class:'small ghost',onclick:function(){ if(done) delete cleaningDone[x.id]; else cleaningDone[x.id]=true; save('cleaningDone',cleaningDone); render(); }},[done?'Undo done':'Done']),
@@ -5361,8 +5362,17 @@ body.role-ops .fin{display:none!important}
           el('button',{type:'button',class:'small ghost',style:'color:var(--rust)',onclick:function(){ if(!confirm('Delete this extra job?')) return; extraJobs=extraJobs.filter(function(y){return y.id!==x.id;}); save('extraJobs',extraJobs); render(); }},['\u2715'])])
       ]);
     }
-    if(up.length){ var b=el('details',{class:'paydetails',style:'margin-bottom:10px'},[el('summary',{},['Upcoming extra jobs ('+up.length+') \u2014 edit or delete'])]); if(extraEditId && up.some(function(x){return x.id===extraEditId;})) b.setAttribute('open','open'); up.forEach(function(x){ b.appendChild(row(x)); }); panel.appendChild(b); }
-    if(past.length){ var d=el('details',{class:'paydetails',style:'margin-bottom:14px'},[el('summary',{},['Past extra jobs ('+past.length+')'])]); if(extraShowPast||past.some(function(x){return x.id===extraEditId;})) d.setAttribute('open','open'); d.addEventListener('toggle',function(){ extraShowPast=d.open; }); past.slice(0,40).forEach(function(x){ d.appendChild(row(x)); }); panel.appendChild(d); }
+    if(up.length){ var b=el('details',{class:'paydetails',style:'margin-bottom:10px'},[el('summary',{},['Coming up ('+up.length+')'])]); b.setAttribute('open','open'); up.forEach(function(x){ b.appendChild(row(x)); }); panel.appendChild(b); }
+    // done / past jobs grouped by pay week (Sat\u2013Fri cut-off), newest first
+    var weeks={}, order=[]; past.forEach(function(x){ var w=saturdayOnOrBefore(x.date); if(!weeks[w]){ weeks[w]=[]; order.push(w); } weeks[w].push(x); });
+    var cur=saturdayOnOrBefore(t);
+    order.slice(0,10).forEach(function(w){ var arr=weeks[w], tot=arr.reduce(function(s2,x){return s2+(Number(x.pay)||0);},0);
+      var unpaid=arr.filter(function(x){ return !paidRecord(w,cleaners[x.personIndex]||''); }).length;
+      var d=el('details',{class:'paydetails',style:'margin-bottom:10px'},[el('summary',{},[(w===cur?'This week \u00b7 ':w===addDays(cur,-7)?'Last week \u00b7 ':'')+niceDay(w)+' \u2013 '+niceDay(addDays(w,6))+' \u00b7 '+arr.length+' job'+(arr.length>1?'s':'')+' \u00b7 '+peso0(tot)+' \u00b7 ',
+        el('span',{style:'color:'+(unpaid?'var(--rust)':'var(--green)')+';font-weight:600'},[unpaid?(unpaid===arr.length?'not paid yet':unpaid+' not paid'):'\u2713 all paid'])])]);
+      if(w===cur || (unpaid && w>=addDays(cur,-14)) || arr.some(function(x){return x.id===extraEditId;})) d.setAttribute('open','open');
+      arr.forEach(function(x){ d.appendChild(row(x)); }); panel.appendChild(d); });
+    if(order.length>10) panel.appendChild(el('div',{class:'sub',style:'font-size:12px;color:var(--ink-soft)'},['Older weeks: see Pay \u2192 earlier weeks.']));
   }
 
   // ================= Balai Haraya (farm stay) =================
