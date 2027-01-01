@@ -906,7 +906,7 @@ body.role-ops .fin{display:none!important}
     dismissedConflicts=s.dismissedConflicts; maintenanceIntervals=s.maintenanceIntervals;
     if(s.pricing) pricing=normalizePricing(s.pricing);
     if(s.calSync) calSync=normalizeCalSync(s.calSync);
-    if(s.staffPay) staffPay=s.staffPay; if(s.supervisionOverrides) supervisionOverrides=s.supervisionOverrides; if(s.designs) designs=s.designs; if(s.supplies) supplies=s.supplies; if(s.stockroom) stockroom=s.stockroom; if(s.maintLog) maintLog=s.maintLog; if(s.ownerEdits) ownerEdits=s.ownerEdits; if(s.extraJobs) extraJobs=s.extraJobs; if(s.team) team=s.team; if(s.supplyLog) supplyLog=s.supplyLog; if(s.issues) issues=s.issues;
+    if(s.staffPay) staffPay=spUnion(staffPay,s.staffPay); if(s.supervisionOverrides) supervisionOverrides=s.supervisionOverrides; if(s.designs) designs=s.designs; if(s.supplies) supplies=s.supplies; if(s.stockroom) stockroom=s.stockroom; if(s.maintLog) maintLog=s.maintLog; if(s.ownerEdits) ownerEdits=s.ownerEdits; if(s.extraJobs) extraJobs=s.extraJobs; if(s.team) team=s.team; if(s.supplyLog) supplyLog=s.supplyLog; if(s.issues) issues=s.issues;
     return Promise.all([ save('designs',designs), save('supplies',supplies), save('stockroom',stockroom), save('supplyLog',supplyLog), save('maintLog',maintLog), save('ownerEdits',ownerEdits), save('extraJobs',extraJobs), save('team',team), save('issues',issues),
       save('pricing',pricing), save('calSync',calSync), save('staffPay',staffPay), save('supervisionOverrides',supervisionOverrides),
       save('properties',props), save('bookings',bookings), save('expenses',expenses), save('cleaners',cleaners),
@@ -991,6 +991,11 @@ body.role-ops .fin{display:none!important}
     try{var r22=await storage.get('maintLog');maintLog=r22?JSON.parse(r22.value):{last:{},hist:[],intervals:{}};}catch(e){maintLog={last:{},hist:[],intervals:{}};}
     try{var r21=await storage.get('pushState');pushState=r21?JSON.parse(r21.value):{seen:{}};}catch(e){pushState={seen:{}};}
     try{var r18=await storage.get('issues');issues=r18?JSON.parse(r18.value):[];}catch(e){issues=[];}
+    // An older copy of this page left open on another phone or tab reloads itself, so it can't write old data back.
+    try{ var DASH_VER=20270101; var seenVer=Number(fsCache.dashVersion||0); if(fsReady){ if(seenVer>DASH_VER){ if(!window.__kaiaReloading){ window.__kaiaReloading=true; location.reload(); } return; } if(seenVer<DASH_VER) storage.set('dashVersion',String(DASH_VER)).catch(function(){}); } }catch(e){}
+    try{ var rsv=await storage.get('staffVault'); staffVault=rsv?JSON.parse(rsv.value):null; }catch(e){ staffVault=null; }
+    if(fsReady && staffVault && spLost(staffVault,staffPay)>=2){ var lostN=spLost(staffVault,staffPay); staffPay=spUnion(staffPay,staffVault); try{ await storage.set('staffPay',JSON.stringify(staffPay)); }catch(e){} setTimeout(function(){ try{ toast('Staff info brought back ('+lostN+' items) \u2014 nothing lost'); }catch(e){} },800); }
+    else if(fsReady && !staffVault && window.__staffPayLoaded){ saveStaffVault(staffPay,true); }
     seedStaffPay(); seedStaffPay2(); linkFixedStaffToHaraya();
     loaded=true; render();
     try{ vaultLinks(); setTimeout(function(){ healLinks().then(function(n){ if(n) render(); }); },1500); }catch(e){}
@@ -1022,8 +1027,32 @@ body.role-ops .fin{display:none!important}
     }
     return p0.then(function(){ if(fixed){ save('staffPay',staffPay); try{ toast(fixed+' cleaner link'+(fixed>1?'s':'')+' brought back \u2014 same links as before'); }catch(e){} setTimeout(function(){ publishCleanerPortals(); },500); } return fixed; });
   }
+  // ---- staff info must never disappear: every save keeps what was there unless you removed it yourself ----
+  function spPaths(sp){ sp=sp||{}; var out={};
+    ['rates','fixed','links'].forEach(function(t){ Object.keys(sp[t]||{}).forEach(function(n){ if(sp[t][n]!==undefined && sp[t][n]!==null) out[t+'|'+n]=1; }); });
+    Object.keys(sp.info||{}).forEach(function(n){ var o=sp.info[n]; if(o && typeof o==='object'){ out['info|'+n]=1; Object.keys(o).forEach(function(f){ if(o[f]!==''&&o[f]!==undefined&&o[f]!==null) out['info|'+n+'|'+f]=1; }); } });
+    Object.keys(sp.paid||{}).forEach(function(w){ Object.keys(sp.paid[w]||{}).forEach(function(n){ out['paid|'+w+'|'+n]=1; }); });
+    Object.keys(sp.adj||{}).forEach(function(w){ (sp.adj[w]||[]).forEach(function(a,i){ out['adj|'+w+'|'+(a&&a.id||i)]=1; }); });
+    return out; }
+  function spLost(prev,next){ var a=spPaths(prev), b=spPaths(next), n=0; Object.keys(a).forEach(function(k){ if(!b[k]) n++; }); return n; }
+  function spUnion(cur,src){ cur=cur||{}; src=src||{};
+    ['rates','fixed','links'].forEach(function(t){ if(!src[t]) return; cur[t]=cur[t]||{}; Object.keys(src[t]).forEach(function(n){ if(cur[t][n]===undefined||cur[t][n]===null) cur[t][n]=src[t][n]; }); });
+    if(src.info){ cur.info=cur.info||{}; Object.keys(src.info).forEach(function(n){ var so=src.info[n]; if(!so||typeof so!=='object') return; var co=cur.info[n]=cur.info[n]||{}; Object.keys(so).forEach(function(f){ if(co[f]===undefined||co[f]===null||co[f]==='') co[f]=so[f]; }); }); }
+    if(src.paid){ cur.paid=cur.paid||{}; Object.keys(src.paid).forEach(function(w){ var sw=src.paid[w]||{}, cw=cur.paid[w]=cur.paid[w]||{}; Object.keys(sw).forEach(function(n){ if(cw[n]===undefined) cw[n]=sw[n]; }); }); }
+    if(src.adj){ cur.adj=cur.adj||{}; Object.keys(src.adj).forEach(function(w){ var ca=cur.adj[w]=cur.adj[w]||[]; (src.adj[w]||[]).forEach(function(a){ if(!a) return; if(!ca.some(function(c){ return c && ((a.id&&c.id===a.id) || JSON.stringify(c)===JSON.stringify(a)); })) ca.push(a); }); }); }
+    Object.keys(src).forEach(function(k){ if(cur[k]===undefined) cur[k]=src[k]; });
+    return cur; }
+  var staffVault=null;
+  function saveStaffVault(val,force){ if(!fsReady) return; try{ var v=JSON.parse(JSON.stringify(val)); staffVault = (force || !staffVault || spLost(staffVault,v)<2) ? v : spUnion(v, staffVault); storage.set('staffVault',JSON.stringify(staffVault)).catch(function(){}); }catch(e){} }
+  // You removed something yourself (remove staff, merge): allow that one save to drop entries.
+  function saveStaffPayAllowingRemoval(){ window.__spAllowDrop=true; var pr=save('staffPay',staffPay); window.__spAllowDrop=false; return pr; }
   function staffPayRichness(sp){ sp=sp||{}; return Object.keys(sp.links||{}).length+Object.keys(sp.paid||{}).length+Object.keys(sp.info||{}).length; }
   async function save(key,val){
+    if(key==='staffPay' && fsReady){ var allow=!!window.__spAllowDrop; try{
+      var prevSP=fsCache.staffPay?JSON.parse(fsCache.staffPay):null;
+      if(!allow && prevSP && spLost(prevSP,val)>=2){ val=spUnion(val,prevSP); staffPay=val; console.warn('Kept staff info that a save was about to drop'); }
+      if(!allow && staffVault && spLost(staffVault,val)>=2){ val=spUnion(val,staffVault); staffPay=val; }
+    }catch(e){} saveStaffVault(val,allow); }
     if(key==='staffPay' && fsReady && fsCache.staffPay){ try{ var prevSP=JSON.parse(fsCache.staffPay); if(staffPayRichness(prevSP)>=3 && staffPayRichness(val)===0){ console.error('Blocked saving an empty staff & pay record over the saved one'); try{ toast('Staff & pay not saved \u2014 refresh the page first'); }catch(e){} return; } }catch(e){} }
     try{await storage.set(key,JSON.stringify(val));}catch(e){console.error('save failed',key,e);}
     if(key==='staffPay'||key==='cleaners'){ try{ vaultLinks(); }catch(e){} }
@@ -3907,7 +3936,7 @@ body.role-ops .fin{display:none!important}
     Object.keys(supervisionOverrides).forEach(function(k){ var o=supervisionOverrides[k]; if(o.personIndex!==undefined){ var x=shift(o.personIndex); if(x===null) delete o.personIndex; else o.personIndex=x; } });
     ['rates','fixed','info','links'].forEach(function(t){ if(staffPay[t]) Object.keys(staffPay[t]).forEach(function(k){ if(staffKey(k)===staffKey(name)) delete staffPay[t][k]; }); });
     cleaners.splice(idx,1);
-    Promise.all([save('cleaners',cleaners),save('properties',props),save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('staffPay',staffPay)]);
+    Promise.all([save('cleaners',cleaners),save('properties',props),save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),saveStaffPayAllowingRemoval()]);
   }
   // ---- payroll push to the Google script (for the Saturday email) ----
   var payrollPushStatus={state:'', msg:'', at:''};
@@ -4493,7 +4522,7 @@ body.role-ops .fin{display:none!important}
     Object.keys(staffPay.paid||{}).forEach(function(w){ mv(staffPay.paid[w]); });
     Object.keys(staffPay.adj||{}).forEach(function(w){ (staffPay.adj[w]||[]).forEach(function(a){ if(staffKey(a.name)===staffKey(old)) a.name=nn; }); });
     cleaners[idx]=nn;
-    save('cleaners',cleaners); save('staffPay',staffPay); save('pushState',pushState);
+    save('cleaners',cleaners); saveStaffPayAllowingRemoval(); save('pushState',pushState);
   }
   function staffHasHistory(idx){
     var name=cleaners[idx];
@@ -4562,7 +4591,7 @@ body.role-ops .fin{display:none!important}
     Object.keys(staffPay.adj||{}).forEach(function(w){ (staffPay.adj[w]||[]).forEach(function(a){ if(staffKey(a.name)===staffKey(fN)) a.name=tN; }); });
     var used={}; cleaners.forEach(function(n){ used[n]=1; }); var ph='Cleaner '+String.fromCharCode(65+from); var k2=1; while(used[ph] && ph!==fN){ ph='Cleaner '+String.fromCharCode(65+from)+(++k2); }
     cleaners[from]=ph;
-    return Promise.all([save('cleaners',cleaners),save('properties',props),save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('designs',designs),save('extraJobs',extraJobs),save('issues',issues),save('bookings',bookings),save('staffPay',staffPay),save('pushState',pushState)]);
+    return Promise.all([save('cleaners',cleaners),save('properties',props),save('cleaningOverrides',cleaningOverrides),save('supervisionOverrides',supervisionOverrides),save('designs',designs),save('extraJobs',extraJobs),save('issues',issues),save('bookings',bookings),saveStaffPayAllowingRemoval(),save('pushState',pushState)]);
   }
   function renderStaffCards(panel){
     var active=[], former=[]; cleaners.forEach(function(n,i){ (isStopped(i)?former:active).push(i); });
