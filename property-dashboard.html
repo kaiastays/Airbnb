@@ -7439,10 +7439,11 @@ body.role-ops .fin{display:none!important}
   // Confirmed Airbnb reservations go straight into Bookings, so the cleaning after check-out is scheduled.
   function autoAddReservations(){
     if(calSync.autoAddAirbnb===false) return 0;
-    var items=calItemsNeedingBooking().filter(function(it){ return it.ev.feed==='airbnb' && it.ev.kind==='reserved'; });
+    // Airbnb reservations, plus Booking.com stays found inside CLOSED ranges (up to 30 nights, within 120 days)
+    var items=calItemsNeedingBooking().filter(function(it){ return (it.ev.feed==='airbnb' && it.ev.kind==='reserved') || (it.ev.feed==='booking' && daysBetween(it.ev.start,it.ev.end)<=30 && it.ev.start<=addDays(today(),120)); });
     items.forEach(function(it){
       addBookingFromCal(it.pid,it.ev);
-      calSync.changeLog=(calSync.changeLog||[]).concat([{at:new Date().toISOString(), bookingId:bookings[bookings.length-1].id, text:'Airbnb reservation added automatically: '+propShort(it.pid)+' '+it.ev.start.slice(5)+' \u2192 '+it.ev.end.slice(5)+(it.ev.code?' ('+it.ev.code+')':'')+' \u2014 cleaning scheduled on check-out'}]).slice(-30);
+      calSync.changeLog=(calSync.changeLog||[]).concat([{at:new Date().toISOString(), bookingId:bookings[bookings.length-1].id, text:feedLabel(it.ev.feed)+' reservation added automatically: '+propShort(it.pid)+' '+it.ev.start.slice(5)+' \u2192 '+it.ev.end.slice(5)+(it.ev.code?' ('+it.ev.code+')':'')+' \u2014 cleaning scheduled on check-out'}]).slice(-30);
     });
     if(items.length){ save('bookings',bookings); saveCalSync(); }
     return items.length;
