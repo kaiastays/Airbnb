@@ -999,9 +999,11 @@ body.role-ops .fin{display:none!important}
     try{var r18=await storage.get('issues');issues=r18?JSON.parse(r18.value):[];}catch(e){issues=[];}
     // An older copy of this page left open on another phone or tab reloads itself, so it can't write old data back.
     try{ var DASH_VER=20270101; var seenVer=Number(fsCache.dashVersion||0); if(fsReady){ if(seenVer>DASH_VER){ if(!window.__kaiaReloading){ window.__kaiaReloading=true; location.reload(); } return; } if(seenVer<DASH_VER) storage.set('dashVersion',String(DASH_VER)).catch(function(){}); } }catch(e){}
+    try{ var rac=await storage.get('activity'); activity=rac?JSON.parse(rac.value):[]; }catch(e){ activity=[]; }
     try{ var ran=await storage.get('announcements'); announcements=ran?JSON.parse(ran.value):null; }catch(e){ announcements=null; }
     if(!Array.isArray(announcements)){ announcements=[PAY_RULE_NOTE]; if(fsReady) storage.set('announcements',JSON.stringify(announcements)).catch(function(){}); }
-    else if(!announcements.some(function(a){return a&&a.id===PAY_RULE_NOTE.id;}) && !(staffPay.fixesDone||{})['ann:'+PAY_RULE_NOTE.id]){ announcements.push(PAY_RULE_NOTE); if(fsReady) storage.set('announcements',JSON.stringify(announcements)).catch(function(){}); }
+    announcements.forEach(function(a,ix){ if(a && a.id===PAY_RULE_NOTE.id && !(a.v>=2)){ announcements[ix]=Object.assign({},PAY_RULE_NOTE); if(fsReady) storage.set('announcements',JSON.stringify(announcements)).catch(function(){}); } });
+    if(!announcements.some(function(a){return a&&a.id===PAY_RULE_NOTE.id;}) && !(staffPay.fixesDone||{})['ann:'+PAY_RULE_NOTE.id]){ announcements.push(PAY_RULE_NOTE); if(fsReady) storage.set('announcements',JSON.stringify(announcements)).catch(function(){}); }
     try{ var rrn=await storage.get('retiredNames'); retiredNames=rrn?JSON.parse(rrn.value):[]; }catch(e){ retiredNames=[]; }
     try{ var rnv=await storage.get('namesVault'); namesVault=rnv?JSON.parse(rnv.value):null; }catch(e){ namesVault=null; }
     if(fsReady){ var fixedN=0, src=[];
@@ -1017,6 +1019,7 @@ body.role-ops .fin{display:none!important}
     else if(fsReady && !staffVault && window.__staffPayLoaded){ saveStaffVault(staffPay,true); }
     seedStaffPay(); seedStaffPay2(); linkFixedStaffToHaraya();
     loaded=true; render();
+    if(!window.__actTimer){ window.__actTimer=setInterval(function(){ try{ if(fsReady) importCleanerReports(true).then(function(n){ var ae=document.activeElement; if(n && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render(); }); }catch(e){} },60000); }
     try{ if(fsReady && !window.__slotMoveDone){ window.__slotMoveDone=true; setTimeout(function(){ moveHiddenSlotWork(); },3000); } }catch(e){}
     try{ vaultLinks(); setTimeout(function(){ healLinks().then(function(n){ if(n) render(); }); },1500); }catch(e){}
     setTimeout(function(){ pushPayroll(false); },6000);
@@ -1706,7 +1709,7 @@ body.role-ops .fin{display:none!important}
     if(!isOwnerRole()) root.appendChild(el('div',{class:'rolebar'},['Team member \u00b7 '+(isOps()?'Operations access (money screens hidden)':'Full access')]));
     root.appendChild(el('div',{class:'hdr2'},[
       el('h1',{class:'bm',style:'margin:0','aria-label':'KAIA Property Management'},[kaiaLogo(32,'#141414','Property Management')]),
-      el('div',{class:'tools'},[acctBtn,undoBtn,redoBtn])
+      el('div',{class:'tools'},[(function(){ var n=actUnread(); return el('button',{class:'ghost small iconbtn',type:'button',title:'Staff updates',style:'position:relative',onclick:function(){ window.__actPrevSeen=actSeenAt(); try{ localStorage.setItem('kaiaActSeen',new Date().toISOString()); }catch(e){} goTab('activity'); }},['\ud83d\udd14',n?el('span',{style:'position:absolute;top:-6px;right:-6px;background:#C8412B;color:#fff;border-radius:10px;font-size:11px;padding:1px 5px;font-weight:700'},[n>9?'9+':String(n)]):null]); })(),acctBtn,undoBtn,redoBtn])
     ]));
   }
   function renderNav(root){
@@ -4222,7 +4225,7 @@ body.role-ops .fin{display:none!important}
   // From Jan 2, 2027: a job is paid only when it is marked done, and (for cleanings) when the linens are returned.
   var PAY_RULE_FROM='2027-01-02';
   var announcements=[];
-  var PAY_RULE_NOTE={id:'payrule-2027-01',at:'2027-01-02',title:'\ud83d\udce3 New pay rule \u2014 starting Jan 2',text:'1. Tap \u2713 Done when you finish. No Done = NOT added to your pay.\n2. Return the linens (tap Returned). Linens not returned = that cleaning is NOT added to your pay.\nThe job is paid once both are done.'};
+  var PAY_RULE_NOTE={id:'payrule-2027-01',at:'2027-01-02',title:'\ud83d\udce3 New pay rule \u2014 starting Jan 2',text:'1. Tap \u2713 Done when you finish. No Done = NOT added to your pay.\n2. Return the linens (tap Returned). Linens not returned = that cleaning is NOT added to your pay.\n(Balai Haraya and Apple One: linens are washed on site \u2014 just tap Done.)\nThe job is paid once both are done.',v:2};
   function payHoldReason(kind,id,pid,date){ if(!date || date<PAY_RULE_FROM) return ''; if(!cleaningDone[id]) return date>today()?'upcoming':'notdone';
     if(kind==='clean'){ var x=L(); if(x.start && date>=x.start && linenSize(pid)!=='none' && !x.returns[id]) return 'linens'; }
     return ''; }
@@ -5622,7 +5625,8 @@ body.role-ops .fin{display:none!important}
   var LINEN_ONE={set_queen:'queen set',set_double:'double set',xbed_double:'double extra bed set',xbed_single:'single extra bed set',towel:'towel',mat:'bath mat'};
   function linenName(id){ var f=LINEN_ITEMS.find(function(x){return x[0]===id;}); return f?f[1]:id; }
   function setItems(size,n){ return [['set_'+size,n==null?1:n]]; }
-  function linenSize(pid){ var s0=L().sizes[pid]; if(s0) return s0; var p=props.find(function(x){return x.id===pid;})||{}; var nm=(p.name||'')+' '+(p.shortcut||''); if(isHaraya(pid) || /haraya|apple\s*one/i.test(nm)) return 'none'; return /casa\s*mira|midpoint|la\s*guardia/i.test(nm)?'double':'queen'; }
+  function linenOnSite(pid){ var p=props.find(function(x){return x.id===pid;})||{}; return isHaraya(pid) || /haraya|apple\s*one/i.test((p.name||'')+' '+(p.shortcut||'')); }
+  function linenSize(pid){ if(linenOnSite(pid)) return 'none'; var s0=L().sizes[pid]; if(s0) return s0; var p=props.find(function(x){return x.id===pid;})||{}; var nm=(p.name||'')+' '+(p.shortcut||''); if(isHaraya(pid) || /haraya|apple\s*one/i.test(nm)) return 'none'; return /casa\s*mira|midpoint|la\s*guardia/i.test(nm)?'double':'queen'; }
   function linenSets(pid){ var n=Number(L().sets[pid]); if(n>0) return n; var p=props.find(function(q){return q.id===pid;})||{}; return /baseline/i.test((p.name||'')+' '+(p.shortcut||''))?2:1; }
   function linenBaths(pid){ var n=Number(L().baths[pid]); if(n>0) return n; var p=props.find(function(x){return x.id===pid;})||{}; return /baseline/i.test((p.name||'')+' '+(p.shortcut||''))?2:1; }
   var LINEN_INUSE_DEFAULTS=[[/solinea/i,2],[/median.*1109|1109/i,2],[/median.*1208|1208/i,1],[/baseline/i,2],[/grand/i,1],[/be\s*1735|1735/i,1],[/be\s*0?614|\b0?614\b/i,1],[/la\s*guardia|\blg\b/i,1],[/midpoint/i,1],[/one\s*pav/i,1]];
@@ -5837,6 +5841,12 @@ body.role-ops .fin{display:none!important}
         el('button',{type:'button',class:'small ghost',onclick:function(){ if(pu) delete x.pickups[b.id]; else x.pickups[b.id]={at:new Date().toISOString(),by:'You'}; save('maintLog',maintLog).then(render); }},[pu?'Undo':'Mark picked up'])])); });
     panel.appendChild(pk);
     // waiting for return
+    (function(){ var rec=linenUsed().filter(function(u){ return u.ret && String(u.ret.at||'')>=addDays(today(),-7); }).sort(function(a,b){ return String(b.ret.at).localeCompare(String(a.ret.at)); });
+      var rb=el('details',{class:'hsec'},[el('summary',{style:'font-weight:600;cursor:pointer'},['\u2713 Returned for laundry \u2014 last 7 days ('+rec.length+')'])]);
+      if(rec.length) rb.setAttribute('open','open');
+      if(!rec.length) rb.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft)'},['None yet.']));
+      rec.slice(0,40).forEach(function(u){ var at=new Date(u.ret.at); rb.appendChild(el('div',{class:'hrow'},[el('span',{},[el('b',{style:'font-weight:500'},[propShort(u.b.propertyId)+' \u00b7 cleaning '+niceDay(u.b.checkOut)]),el('span',{class:'sub'},['Returned by '+(u.ret.by||'?')+' \u00b7 '+at.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+', '+at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+' \u00b7 '+itemsText(u.items)])])])); });
+      panel.appendChild(rb); })();
     var used=linenUsed().filter(function(u){return !u.ret && !u.picked;}).sort(function(a,b){return b.b.checkOut.localeCompare(a.b.checkOut);});
     var w=el('div',{class:'hsec'},[el('h3',{},['Dirty linens not yet returned for laundry ('+used.length+' cleaning'+(used.length===1?'':'s')+')'])]);
     if(!used.length) w.appendChild(el('div',{style:'font-size:13px;color:var(--ink-soft)'},['Everything has been returned \u2713']));
@@ -5930,6 +5940,44 @@ body.role-ops .fin{display:none!important}
   }
   function scheduleCleanerPush(){ if(!loaded) return; clearTimeout(cleanerPushTimer); cleanerPushTimer=setTimeout(function(){ publishCleanerPortals().catch(function(){}).then(function(){ return syncPush(); }); },5000); }
   var lastReportImport=0;
+  // ---- what staff did, for your notifications ----
+  var activity=[], newActs=[];
+  function actLine(r,who){ var b=r.bookingId?bookings.find(function(y){return y.id===r.bookingId;}):null, xj=r.bookingId?(extraJobs||[]).find(function(y){return y.id===r.bookingId;}):null;
+    var u=propShort(r.propertyId||(b&&b.propertyId)||(xj&&xj.propertyId)||'')||'';
+    if(r.kind==='done') return {i:'\u2705',t:who+' finished '+(xj?xj.type:'cleaning')+(u?' \u00b7 '+u:'')+(r.checklist&&(r.checklist.missed||[]).length?' (checklist '+r.checklist.done+'/'+r.checklist.total+')':''),k:'done'};
+    if(r.kind==='supply') return {i:'\ud83d\udce6',t:who+' took supplies'+(u?' \u00b7 '+u:''),k:'supply'};
+    if(r.kind!=='issue') return null;
+    if(r.photoStage) return null;
+    if(r.linenReturn) return {i:'\ud83d\udecf',t:who+' returned linens'+(u?' \u00b7 '+u:'')+((r.linenIssues||[]).length?' \u2014 '+r.linenIssues.length+' problem(s) reported':' \u2014 all OK'),k:'linen'};
+    if(r.linenPickup) return {i:'\ud83e\uddfa',t:who+' got clean linens'+(u?' \u00b7 '+u:''),k:'linen'};
+    if(r.fix && r.fix.issueId){ var fi=issues.find(function(y){return y.id===String(r.fix.issueId);}); var st={fixed:'fixed',still:'not fixed yet',seen:'saw',working:'is working on',assign:'assigned'}[String(r.fix.status)]||String(r.fix.status); return {i:'\ud83d\udd27',t:who+' \u2014 '+st+': '+String(fi?fi.text:'a problem').slice(0,90)+(fi&&fi.propertyId?' \u00b7 '+propShort(fi.propertyId):''),k:'fix'}; }
+    if(r.extraReq) return {i:'\u2795',t:who+' asks to add an extra job: '+String((r.extraReq||{}).what||(r.extraReq||{}).type||'').slice(0,80)+(u?' \u00b7 '+u:''),k:'report'};
+    if(r.expense) return {i:'\ud83d\udcb8',t:who+' paid '+peso0(Math.abs(Number((r.expense||{}).amount)||0))+' \u2014 '+String((r.expense||{}).item||'').slice(0,60),k:'report'};
+    if(r.maint && r.maint.task) return {i:'\ud83d\udee0',t:who+' did maintenance'+(u?' \u00b7 '+u:''),k:'done'};
+    if(r.reviewCheck) return {i:r.reviewCheck.ok?'\u2714':'\u26a0\ufe0f',t:who+' checked a guest complaint: '+(r.reviewCheck.ok?'fixed':'NOT fixed')+(u?' \u00b7 '+u:''),k:'fix'};
+    if(r.feedbackAck) return {i:'\ud83d\udcac',t:who+' read the guest comment'+(u?' \u00b7 '+u:''),k:'report'};
+    if(r.deposit) return {i:'\ud83d\udcb0',t:who+' returned the deposit'+(u?' \u00b7 '+u:''),k:'report'};
+    return {i:'\u26a0\ufe0f',t:who+' reported: '+String(r.text||'').slice(0,100)+(u?' \u00b7 '+u:''),k:'report'};
+  }
+  function actSeenAt(){ try{ return localStorage.getItem('kaiaActSeen')||''; }catch(e){ return ''; } }
+  function actUnread(){ var s0=actSeenAt(); return (activity||[]).filter(function(a){ return a.at>s0; }).length; }
+  function notifyActs(list){ if(!list.length) return; try{ if(!('Notification' in window) || Notification.permission!=='granted') return; var show=function(title,body){ if(navigator.serviceWorker && navigator.serviceWorker.ready){ navigator.serviceWorker.ready.then(function(reg){ reg.showNotification(title,{body:body,tag:'kaia-'+Date.now(),icon:'icon-192.png'}); }).catch(function(){ new Notification(title,{body:body}); }); } else new Notification(title,{body:body}); };
+      if(list.length<=3) list.forEach(function(a){ show(a.i+' KAIA',a.t); }); else show('KAIA \u00b7 '+list.length+' updates from staff',list.slice(-3).map(function(a){return a.t;}).join('\n')); }catch(e){} }
+  function flushActs(){ if(!newActs.length) return; var l=newActs; newActs=[]; activity=(activity||[]).concat(l).slice(-300); save('activity',activity); notifyActs(l); }
+  function renderActivity(panel){
+    var s0=window.__actPrevSeen!=null?window.__actPrevSeen:actSeenAt(); try{ localStorage.setItem('kaiaActSeen',new Date().toISOString()); }catch(e){}
+    var perm=('Notification' in window)?Notification.permission:'none';
+    panel.appendChild(el('div',{class:'section-title'},['\ud83d\udd14 Staff updates']));
+    panel.appendChild(el('div',{class:'hsec'},[el('div',{style:'font-size:13px;margin-bottom:6px'},['Done jobs, fixes, reports and linen returns from your staff, with the time.']),
+      perm==='granted'?el('div',{style:'font-size:12.5px;color:var(--green)'},['\u2713 Alerts are on for this phone. Keep the dashboard open in the background to get them.']):
+      perm==='none'?el('div',{style:'font-size:12.5px;color:var(--ink-soft)'},['This browser can\u2019t show alerts.']):
+      el('button',{type:'button',class:'small',onclick:function(){ Notification.requestPermission().then(function(){ render(); }); }},['\ud83d\udd14 Turn on alerts on this phone'])]));
+    var list=(activity||[]).slice().reverse(); if(!list.length){ panel.appendChild(el('div',{class:'empty'},['Nothing yet. Updates show here when staff tap Done, report, fix or return linens.'])); return; }
+    var day=''; var box=null;
+    list.slice(0,150).forEach(function(a){ var d=String(a.at).slice(0,10); if(d!==day){ day=d; box=el('div',{class:'hsec'},[el('h3',{},[d===today()?'Today':d===addDays(today(),-1)?'Yesterday':niceDay(d)])]); panel.appendChild(box); }
+      var tm=new Date(a.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+      box.appendChild(el('div',{class:'hrow',style:a.at>s0?'background:#FFF8E6;border-radius:8px':''},[el('span',{style:'display:flex;gap:8px;align-items:flex-start'},[el('span',{style:'font-size:18px;line-height:1.2'},[a.i]),el('span',{},[el('span',{style:'display:block;font-size:14px'},[a.t]),el('span',{class:'sub'},[tm])])])])); });
+  }
   function importCleanerReports(force){
     if(!fsReady||!fsDb||!staffPay.links) return Promise.resolve(0);
     if(!force && Date.now()-lastReportImport<60000) return Promise.resolve(0);
@@ -5941,6 +5989,7 @@ body.role-ops .fin{display:none!important}
         var ups=[];
         qs.docs.forEach(function(d){
           var r=d.data()||{};
+          try{ var al=actLine(r,x.name); if(al){ al.at=r.at||new Date().toISOString(); al.id=d.id; if(!(activity||[]).some(function(y){return y.id===d.id;})) newActs.push(al); } }catch(e){}
           if(r.kind==='done' && r.bookingId && r.checklist && (r.checklist.missed||[]).length){ issues.push({id:uid(),type:'issue',propertyId:r.propertyId||'',text:'Checklist '+r.checklist.done+'/'+r.checklist.total+' \u2014 not ticked: '+r.checklist.missed.slice(0,12).join(', '),by:x.name,at:r.at||new Date().toISOString(),status:'open',token:x.token,reportId:d.id,hasPhoto:false}); }
           if(r.kind==='done' && r.bookingId){ cleaningDone[r.bookingId]=true; changed++; (function(){ var xj=(extraJobs||[]).find(function(y){return y.id===r.bookingId;}); if(xj && /grease/i.test(xj.type+' '+(xj.note||''))) markMaint(xj.propertyId,'grease',String(r.at||new Date().toISOString()).slice(0,10),x.name,'',null); })(); if(r.hasPhoto){ issues.push({id:uid(),type:'photo',propertyId:r.propertyId||'',text:'Cleaning photo',by:x.name,at:r.at||new Date().toISOString(),status:'resolved',token:x.token,reportId:d.id,hasPhoto:true,bookingId:r.bookingId}); } }
           else if(r.kind==='issue' && r.linenPickup && r.bookingId){ L().pickups[r.bookingId]={at:r.at||new Date().toISOString(),by:x.name}; changed++; }
@@ -5972,7 +6021,7 @@ body.role-ops .fin{display:none!important}
         });
         return Promise.all(ups);
       }).catch(function(){});
-    })).then(function(){
+    })).then(function(){ try{ flushActs(); }catch(e){}
       if(changed){ issues=pruneIssues(issues); scheduleCleanerPush(); return Promise.all([save('cleaningDone',cleaningDone),save('issues',issues),save('stockroom',stockroom),save('supplies',supplies),save('supplyLog',supplyLog),save('maintLog',maintLog)]).then(function(){ render(); return changed; }); }
       return 0;
     });
@@ -9981,6 +10030,7 @@ body.role-ops .fin{display:none!important}
     else if(activeTab==='more')renderMore(panel);
     else if(activeTab==='units')renderUnits(panel);
     else if(activeTab==='linens')renderLinens(panel);
+    else if(activeTab==='activity'){ renderActivity(panel); }
     else if(activeTab==='reviews'){ issuesSeg='guest'; activeTab='maintenance'; renderMaintenance(panel); }
     else if(activeTab==='overview')renderOverview(panel);
     else if(activeTab==='performance')renderPerformance(panel);
