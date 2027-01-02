@@ -983,6 +983,7 @@ body.role-ops .fin{display:none!important}
     try{var r7=await storage.get('maintenanceIntervals');maintenanceIntervals=r7?JSON.parse(r7.value):{aircon:4,grease:1,rpt:12,utilities:1};}catch(e){maintenanceIntervals={aircon:4,grease:1,rpt:12,utilities:1};}
     try{var r12=await storage.get('pricing');pricing=normalizePricing(r12?JSON.parse(r12.value):null);}catch(e){pricing=normalizePricing(null);}
     try{var r13=await storage.get('calSync');calSync=normalizeCalSync(r13?JSON.parse(r13.value):null);}catch(e){calSync=normalizeCalSync(null);}
+    try{ if(!calSync.market || !(calSync.market.rows||[]).length){ var mk=localStorage.getItem('kaiaMarket'); if(mk) calSync.market=JSON.parse(mk); } }catch(e){}
     try{var r11=await storage.get('ownerAccounts');ownerAccounts=r11?JSON.parse(r11.value):{};}catch(e){ownerAccounts={};}
     try{var rv=await storage.get('linkVault'); linkVault=rv?JSON.parse(rv.value):{byName:{},bySlot:{}};}catch(e){ linkVault={byName:{},bySlot:{}}; }
     try{var r14=await storage.get('staffPay');staffPay=r14?JSON.parse(r14.value):{rates:{},seeded:false}; window.__staffPayLoaded=!!r14;}catch(e){staffPay={rates:{},seeded:false}; window.__staffPayLoaded=false;}
@@ -1141,7 +1142,9 @@ body.role-ops .fin{display:none!important}
       if(!allow && staffVault && spLost(staffVault,val)>=2){ val=spUnion(val,staffVault); staffPay=val; }
     }catch(e){} saveStaffVault(val,allow); }
     if(key==='staffPay' && fsReady && fsCache.staffPay){ try{ var prevSP=JSON.parse(fsCache.staffPay); if(staffPayRichness(prevSP)>=3 && staffPayRichness(val)===0){ console.error('Blocked saving an empty staff & pay record over the saved one'); try{ toast('Staff & pay not saved \u2014 refresh the page first'); }catch(e){} return; } }catch(e){} }
-    try{await storage.set(key,JSON.stringify(val));}catch(e){console.error('save failed',key,e);}
+    if(key==='calSync' && val){ try{ if(val.market) localStorage.setItem('kaiaMarket',JSON.stringify(val.market)); }catch(e){} var cs2={}; Object.keys(val).forEach(function(k){ if(k!=='market') cs2[k]=val[k]; }); val=cs2; }
+    try{await storage.set(key,JSON.stringify(val)); if(window.__saveErr && window.__saveErr.key===key){ window.__saveErr=null; } }
+    catch(e){ console.error('save failed',key,e); window.__saveErr={key:key,at:new Date().toISOString(),msg:String(e&&e.message||e)}; try{ toast('\u26a0 Could not save ('+key+'): '+String(e&&e.message||e).slice(0,80)); }catch(e2){} }
     if(key==='staffPay'||key==='cleaners'){ try{ vaultLinks(); }catch(e){} }
     if(PAYROLL_KEYS[key]){ schedulePayrollPush(); scheduleCleanerPush(); }
     else if(key==='stockroom'||key==='maintLog'||key==='issues'){ scheduleCleanerPush(); }
@@ -1524,6 +1527,8 @@ body.role-ops .fin{display:none!important}
     var items=[];
     var t=today();
 
+    if(window.__saveErr) items.push({type:'backup', tone:'rust', text:'\u26a0 Changes are NOT being saved ('+window.__saveErr.key+': '+window.__saveErr.msg.slice(0,60)+'). Send Claude a screenshot.'});
+    if(calSync.proxyUrl && (!calSync.lastSync || Date.now()-new Date(calSync.lastSync).getTime()>3*3600*1000)) items.push({type:'calsyncnow', tone:'rust', text:'Airbnb / Booking.com calendars last synced '+(calSync.lastSync?niceDay(calSync.lastSync.slice(0,10))+', '+new Date(calSync.lastSync).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'never')+(calSyncBusy?' \u2014 syncing now\u2026':(calSync.lastTryErr?' \u2014 last try failed: '+calSync.lastTryErr:' \u2014 tap to sync now'))});
     if(calSync.lastSync){ var chg=calDateChanges().length; if(chg>0) items.push({type:'calendar', tone:'amber', text:chg+' booking'+(chg===1?'':'s')+' changed dates on Airbnb/Booking.com (extension or early check-out) \u2014 tap to update'}); }
     bookings.filter(function(b){return b.amountCheck && b.checkOut>=today();}).forEach(function(b){ items.push({type:'calendar', tone:'amber', text:(b.guest||'Guest')+' at '+propShort(b.propertyId)+' now stays '+b.checkIn.slice(5)+'\u2192'+b.checkOut.slice(5)+' \u2014 update the total payment for the new dates'}); });
     if((calSync.cancelReview||[]).length) items.push({type:'calendar', tone:'rust', text:calSync.cancelReview.length+' reservations disappeared from Airbnb / Booking.com (probably cancelled) \u2014 check and remove'});
@@ -1787,7 +1792,7 @@ body.role-ops .fin{display:none!important}
     if(items.length||hiddenN){
       var TAB_FOR={reviews:'reviews',linens:'linens',paycheck:'cleaning',extra:'cleaning',expensein:'expenses',booking:'bookings',calendar:'calsync',sheet:'calsync',pricing:'pricing',vacancy:'pricing',maintenance:'maintenance',cleaning:'cleaning',supplies:'supplies',issue:'maintenance'};
       var ab=el('details',{class:'alerts'},[el('summary',{},[items.length?'To do ('+items.length+') \u25be':'To do \u2014 all clear \u2713'])]); if(items.length && items.length<=8) ab.setAttribute('open','open');
-      items.slice(0,40).forEach(function(it){ ab.appendChild(el('div',{class:'al',onclick:function(){ if(it.type==='paycheck'){ cleaningView='pay'; payrollWeekStart=saturdayOnOrBefore(today()); } goTab(TAB_FOR[it.type]||'overview');}},[el('span',{},[it.text.replace(/\s*\((Calendar sync|Pricing) tab\)/,'')]),el('span',{class:'go'},['Open \u203a']),el('button',{type:'button',class:'al-x',title:'Hide this',onclick:function(ev){ ev.stopPropagation(); calSync.todoHidden[it.text]=new Date().toISOString(); saveCalSync().then(render); }},['\u2715'])])); });
+      items.slice(0,40).forEach(function(it){ ab.appendChild(el('div',{class:'al',onclick:function(){ if(it.type==='calsyncnow'){ syncAllCalendars(false); render(); return; } if(it.type==='paycheck'){ cleaningView='pay'; payrollWeekStart=saturdayOnOrBefore(today()); } goTab(TAB_FOR[it.type]||'overview');}},[el('span',{},[it.text.replace(/\s*\((Calendar sync|Pricing) tab\)/,'')]),el('span',{class:'go'},['Open \u203a']),el('button',{type:'button',class:'al-x',title:'Hide this',onclick:function(ev){ ev.stopPropagation(); calSync.todoHidden[it.text]=new Date().toISOString(); saveCalSync().then(render); }},['\u2715'])])); });
       if(hiddenN) ab.appendChild(el('div',{class:'al',style:'justify-content:flex-end;color:var(--ink-soft);font-size:12px',onclick:function(){ calSync.todoHidden={}; saveCalSync().then(render); }},[hiddenN+' hidden \u00b7 Show again']));
       panel.appendChild(ab);
     }
@@ -7328,7 +7333,7 @@ body.role-ops .fin{display:none!important}
       var nErr=Object.keys(errors).length;
       calSyncMsg=nErr?('Synced with '+nErr+' problem'+(nErr>1?'s':'')+' — see below.'):'Synced just now.';
       return saveCalSync().then(autoApplyCalChanges).then(function(n){ if(n) calSyncMsg+=' '+n+' booking'+(n>1?'s':'')+' updated for changed dates.'; var rc=autoRemoveCancelled(errors); if(rc) calSyncMsg+=' '+rc+' cancelled reservation'+(rc>1?'s':'')+' removed.'; var a=autoAddReservations(); if(a) calSyncMsg+=' '+a+' new Airbnb reservation'+(a>1?'s':'')+' added (cleaning scheduled).'; });
-    }).then(function(){ return syncSheet(true); }).then(function(){ return syncMailGuests(true); }).then(function(){ syncBlockBookings(); return syncMarket(true); }).then(function(){ render(); return publishFeeds(); });
+    }).then(function(){ calSync.lastTryErr=''; return syncSheet(true); }).then(function(){ return syncMailGuests(true); }).then(function(){ syncBlockBookings(); return syncMarket(true); }).then(function(){ render(); return publishFeeds(); }).catch(function(e){ calSyncBusy=false; calSync.lastTryErr=String(e&&e.message||e).slice(0,80); render(); });
   }
   function maybeAutoSyncCalendars(){
     if(calAutoTried || !calSync.proxyUrl) return;
