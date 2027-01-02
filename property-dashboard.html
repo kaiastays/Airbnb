@@ -7334,7 +7334,8 @@ body.role-ops .fin{display:none!important}
     if(calAutoTried || !calSync.proxyUrl) return;
     calAutoTried=true;
     var last=calSync.lastSync?new Date(calSync.lastSync).getTime():0;
-    if(Date.now()-last>2*3600*1000) syncAllCalendars(true);
+    if(Date.now()-last>30*60*1000) syncAllCalendars(true);
+    if(!window.__calTimer){ window.__calTimer=setInterval(function(){ try{ if(!calSyncBusy && document.visibilityState!=='hidden') syncAllCalendars(true); }catch(e){} },60*60*1000); }
   }
 
   function overlaps(a1,a2,b1,b2){ return a1<b2 && b1<a2; }
@@ -7350,6 +7351,20 @@ body.role-ops .fin{display:none!important}
         // your own dashboard blocks come back from the channels as “unavailable” — skip them
         if(ev.kind!=='reserved' && (calSync.blocks||[]).some(function(bl){return bl.propertyId===pid && overlaps(bl.start,bl.end,ev.start,ev.end);})) return;
         var inDash=bookings.some(function(b){return b.propertyId===pid && overlaps(b.checkIn,b.checkOut,ev.start,ev.end);});
+        // Booking.com shows reservations only as "CLOSED" and joins back-to-back stays into one range.
+        // So look at the nights that are NOT already covered by a booking, a block or an Airbnb reservation.
+        if(ev.feed==='booking' && ev.kind!=='reserved'){
+          var covered=function(n){ var n2=addDays(n,1);
+            return bookings.some(function(b){return b.propertyId===pid && overlaps(b.checkIn,b.checkOut,n,n2);}) ||
+              (calSync.blocks||[]).some(function(bl){return bl.propertyId===pid && overlaps(bl.start,bl.end,n,n2);}) ||
+              evs.some(function(o){return o.feed==='airbnb' && o.kind==='reserved' && overlaps(o.start,o.end,n,n2);}); };
+          var segs=[], cur=null;
+          for(var n=(ev.start>t?ev.start:t); n<ev.end; n=addDays(n,1)){ if(covered(n)){ cur=null; continue; } if(!cur){ cur={start:n,end:addDays(n,1)}; segs.push(cur); } else cur.end=addDays(n,1); }
+          segs.forEach(function(sg){ var nights=daysBetween(sg.start,sg.end); if(nights>30) return; // long ranges = Booking.com availability window closed, not a guest
+            var uid2=ev.uid+'|'+sg.start; if(calSync.dismissed[uid2]) return;
+            out.push({pid:pid,ev:Object.assign({},ev,{uid:uid2,start:sg.start,end:sg.end,kind:'reserved',part:(sg.start!==ev.start||sg.end!==ev.end)})}); });
+          return;
+        }
         if(inDash) return;
         // a Booking.com "unavailable" range that sits on an Airbnb reservation is just the mirror of it
         if(ev.feed==='booking' && evs.some(function(o){return o.feed==='airbnb' && o.kind==='reserved' && overlaps(o.start,o.end,ev.start,ev.end);})) return;
