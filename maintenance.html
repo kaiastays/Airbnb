@@ -435,6 +435,12 @@
   var linenSent={}; try{ linenSent=JSON.parse(localStorage.getItem('kaiaLinen:'+token)||'{}'); }catch(e){}
   // ---- guest feedback / complaints sent by the manager ----
   var fbLocal={}; try{ fbLocal=JSON.parse(localStorage.getItem('kaiaFb:'+token)||'{}'); }catch(e){}
+  // announcements from the manager: big card until "OK, got it", then a small line
+  var annSeen={}; try{ annSeen=JSON.parse(localStorage.getItem('kaiaAnnSeen')||'{}'); }catch(e){}
+  function annCards(){ return (data.announcements||[]).map(function(a){ var seen=annSeen[a.id];
+      if(seen) return el('details',{class:'card',style:'margin-top:10px;padding:10px 14px'},[el('summary',{style:'font-weight:600;cursor:pointer'},[a.title||'\ud83d\udce3 Announcement']),el('div',{style:'white-space:pre-wrap;font-size:14.5px;line-height:1.5;margin-top:6px'},[a.text])]);
+      return el('div',{class:'card',style:'margin-top:12px;border:2px solid #E0A526;background:#FFF8E6'},[el('div',{style:'font-weight:700;font-size:17px;margin-bottom:6px'},[a.title||'\ud83d\udce3 Announcement']),el('div',{style:'white-space:pre-wrap;font-size:15.5px;line-height:1.55'},[a.text]),
+        el('button',{type:'button',class:'donebtn',style:'margin-top:10px',onclick:function(){ annSeen[a.id]=new Date().toISOString(); try{ localStorage.setItem('kaiaAnnSeen',JSON.stringify(annSeen)); }catch(e){} render(); }},['\u2713 OK, got it'])]); }); }
   function feedbackCard(){
     var list=(data.feedback||[]); if(!list.length) return null;
     var fresh=list.filter(function(f){ return !f.ack && !fbLocal[f.id+'|'+f.sentAt]; });
@@ -527,6 +533,7 @@
       hero.appendChild(el('div',{class:'hero-sub'},[nx?'Next: '+nice(nx.date,{weekday:'long',month:'short',day:'numeric'})+' \u00b7 '+String(nx.property).split(' | ')[0]:'No jobs yet. Rest well!']));
     }
     app.appendChild(hero);
+    annCards().forEach(function(c){ app.appendChild(c); });
     // to-do strip: everything else waiting for this person, one tap to jump there
     var fb0=feedbackCard(), lc0=linenCard(), myProb=(data.problems||[]).filter(function(p){ return probStatus(p)!=='fixed'; });
     var fbNew=(data.feedback||[]).filter(function(f){ return !f.ack && !fbLocal[f.id+'|'+f.sentAt]; }).length, linN=(data.linenPending||[]).filter(function(x){return !linenSent[x.id];}).length;
@@ -849,6 +856,7 @@
   }
 
   function renderPay(){
+    annCards().forEach(function(c){ app.appendChild(c); });
     var weeks=data.weeks||[];
     if(!weeks.length){ app.appendChild(el('div',{class:'empty'},['No pay information yet.'])); return; }
     weeks.forEach(function(w,i){
@@ -870,6 +878,9 @@
       if(w.fixedPay) rows.appendChild(el('div',{class:'row'},[el('span',{},['Fixed weekly pay']),el('span',{class:'mono'},[peso(w.fixedPay)])]));
       (w.adj||[]).forEach(function(a){ rows.appendChild(el('div',{class:'row'},[el('span',{},[(a.kind==='advance'?'Cash advance (vale)':a.kind==='bonus'?'Bonus':a.kind==='reimb'?'Reimbursement':'Deduction')+(a.note?' \u00b7 '+a.note:'')]),el('span',{class:'mono',style:'color:'+((a.kind==='bonus'||a.kind==='reimb')?'var(--green)':'var(--rust)')},[((a.kind==='bonus'||a.kind==='reimb')?'+':'\u2212')+peso(a.amount)])])); });
       if((w.adj||[]).length) rows.appendChild(el('div',{class:'row',style:'font-weight:600'},[el('span',{},['Total to receive']),el('span',{class:'mono'},[peso(w.total)])]));
+      if((w.held||[]).length){ var hb=el('div',{style:'margin-top:10px;padding:10px;border-radius:10px;background:#FFF1EC;border:1px solid #F2C3B3'},[el('div',{class:'row',style:'font-weight:700;color:#A4452A'},[el('span',{},['\u23f8 Not paid yet ('+w.held.length+')']),el('span',{class:'mono'},[peso(w.heldPay)])]),el('div',{class:'note',style:'margin:2px 0 6px'},['Do what is missing. Then it is added to your pay.'])]);
+        w.held.forEach(function(h){ hb.appendChild(el('div',{class:'pi-row'},[el('span',{class:'pi-d'},[nice(h.d,{weekday:'short'}),el('b',{},[nice(h.d,{month:'short',day:'numeric'})])]),el('span',{class:'pi-t'},[el('b',{},[String(h.u||'').split(' | ')[0]]),el('span',{style:'color:'+(h.why==='upcoming'?'#6b6b6b':'#A4452A')+';font-weight:600'},[h.why==='linens'?'\ud83d\udecf Return the linens':h.why==='upcoming'?'Coming up \u2014 tap Done after':'\u2713 Tap Done'])]),el('span',{class:'mono'},[peso(h.p)])])); });
+        rows.appendChild(hb); }
       c.appendChild(rows);
       if(!(w.items||[]).length && (w.cleanings||w.supervisions||w.designs||w.extras)) c.appendChild(el('div',{class:'note',style:'margin-top:6px'},['Job details will show here after your manager\u2019s next update.']));
       app.appendChild(c);
