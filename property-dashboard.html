@@ -2600,8 +2600,8 @@ body.role-ops .fin{display:none!important}
     // order: staying now, then upcoming soonest first, then past newest first
     function rank(b){ var st=bstate(b); return st==='In stay'?0:st==='Upcoming'?1:2; }
     var pos={}; bookings.forEach(function(b,i){ pos[b.id]=i; });
-    filtered.sort(function(a,b){ if(bkSort==='added') return pos[b.id]-pos[a.id]; if(bkSort==='soon') return a.checkIn.localeCompare(b.checkIn); return b.checkIn.localeCompare(a.checkIn) || pos[b.id]-pos[a.id]; });
-    var sortS=el('select',{style:'width:auto;min-height:34px;font-size:12.5px;padding:4px 8px'},[el('option',{value:'latest'},['Latest dates first']),el('option',{value:'added'},['Recently added first']),el('option',{value:'soon'},['Soonest arrival first'])]); sortS.value=bkSort;
+    filtered.sort(function(a,b){ if(bkSort==='upcoming'){ var ra=rank(a), rb=rank(b); if(ra!==rb) return ra-rb; return ra<2 ? (a.checkIn.localeCompare(b.checkIn)||a.checkOut.localeCompare(b.checkOut)) : (b.checkOut.localeCompare(a.checkOut)||pos[b.id]-pos[a.id]); } if(bkSort==='added') return pos[b.id]-pos[a.id]; if(bkSort==='soon') return a.checkIn.localeCompare(b.checkIn); return b.checkIn.localeCompare(a.checkIn) || pos[b.id]-pos[a.id]; });
+    var sortS=el('select',{style:'width:auto;min-height:34px;font-size:12.5px;padding:4px 8px'},[el('option',{value:'upcoming'},['Upcoming guests first']),el('option',{value:'latest'},['Latest dates first']),el('option',{value:'added'},['Recently added first']),el('option',{value:'soon'},['Soonest arrival first'])]); sortS.value=bkSort;
     sortS.addEventListener('change',function(){ bkSort=sortS.value; render(); });
 
     var selectedCount=Object.keys(bookingsSelected).filter(function(id){return bookingsSelected[id];}).length;
@@ -2623,7 +2623,7 @@ body.role-ops .fin{display:none!important}
     if(filtered.length===0){panel.appendChild(el('div',{class:'empty'},['No bookings here.']));return;}
     var list=el('div',{class:'bk-list'}), lastGrp='';
     filtered.slice(0,bkShow).forEach(function(b){
-      if(false){ var gname={0:'Staying now',1:'Upcoming \u2014 soonest first',2:'Checked out \u2014 newest first'}[rank(b)]; if(gname!==lastGrp){ lastGrp=gname; list.appendChild(el('div',{class:'more-gh',style:'margin:12px 0 6px'},[gname])); } }
+      if(bkSort==='upcoming'){ var gname={0:'Staying now \u00b7 arriving today',1:'Upcoming \u2014 soonest first',2:'Checked out \u2014 newest first'}[rank(b)]; if(gname!==lastGrp){ lastGrp=gname; list.appendChild(el('div',{class:'more-gh',style:'margin:12px 0 6px'},[gname])); } }
       if(editingBookingId===b.id){
         var eProp=propSelect('editPropertyId'); eProp.value=b.propertyId;
         var eGuest=el('input',{value:b.guest});
@@ -2687,7 +2687,7 @@ body.role-ops .fin{display:none!important}
     if(filtered.length>bkShow) panel.appendChild(el('button',{type:'button',class:'ghost',style:'width:100%;margin-top:10px',onclick:function(){ bkShow+=60; render(); }},['Show more ('+(filtered.length-bkShow)+' left)']));
   }
   var APP_VERSION='Dec 29 \u00b7 v22';
-  var bkView='recent', bkShow=40, quickOpenId=null, bkSort='latest';
+  var bkView='recent', bkShow=40, quickOpenId=null, bkSort='upcoming';
   function toast(t){ var x=document.createElement('div'); x.textContent=t; x.style.cssText='font-family:Inter,system-ui,sans-serif;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1C1C1A;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;max-width:90vw;text-align:center'; document.body.appendChild(x); setTimeout(function(){x.remove();},2600); }
   function guestSummary(b){
     var bits=[]; if(b.pax) bits.push('\uD83D\uDC65 '+b.pax); if(Number(b.extraSets)) bits.push('\uD83D\uDECF +'+b.extraSets+' extra set'+(Number(b.extraSets)>1?'s':'')); if(b.pets&&b.pets!=='0') bits.push('\uD83D\uDC3E '+b.pets); if(b.eta) bits.push('\uD83D\uDD52 in '+fmtEtaD(b.eta)); if(b.etd) bits.push('out '+fmtEtaD(b.etd)); if(Number(b.deposit)) bits.push('\uD83D\uDCB0 '+fmt(b.deposit)+(b.depositReturned?' \u2713':''));
